@@ -1,5 +1,7 @@
 # @tago-io/custom-widget-core
 
+## 2.4.0
+
 ## 2.3.0
 
 ### Patch Changes
