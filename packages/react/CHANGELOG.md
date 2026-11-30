@@ -1,5 +1,11 @@
 # @tago-io/custom-widget-react
 
+## 2.4.0
+
+### Patch Changes
+
+- @tago-io/custom-widget-core@2.4.0
+
 ## 2.3.0
 
 ### Patch Changes
