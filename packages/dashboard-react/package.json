@@ -1,6 +1,6 @@
 {
   "name": "@tago-io/custom-dashboard-react",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "React SDK for TagoIO Custom Dashboards",
   "keywords": [
     "custom-dashboard",

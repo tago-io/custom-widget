@@ -1,5 +1,11 @@
 # @tago-io/custom-dashboard-react
 
+## 2.5.0
+
+### Patch Changes
+
+- @tago-io/custom-dashboard@2.5.0
+
 ## 2.4.0
 
 ### Minor Changes
