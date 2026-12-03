@@ -419,6 +419,9 @@ export class WidgetStore {
    * clears it.
    */
   ready(options: TReadyOptions = {}): void {
+    // A destroyed store posts nothing, so it must not take the root either: the host would never hear of the scheme.
+    // initialize() brings the store back.
+    if (this.bridge.isDestroyed) return;
     // The host accepts the feature only from an array of strings, so anything else must not opt in here either.
     const features: unknown = options.features;
     this.colorSchemeOptIn =
@@ -439,12 +442,6 @@ export class WidgetStore {
   }
 
   /**
-   * Keeps the page root on the app's mode and tells the host, which then gives the iframe the same color-scheme. A root
-   * and an iframe on different schemes get an opaque canvas painted behind the page; the root changes first, so the
-   * canvas the browser may paint in between already has the new mode's color. Only the root's inline color-scheme is
-   * written.
-   */
-  /**
    * Keeps an appearance the host sent, as the same object while its values stay the same, and puts its mode on the root
    * when the widget opted in. One without a light or dark mode, such as none from an older host, changes nothing.
    */
@@ -457,6 +454,12 @@ export class WidgetStore {
     this.applyColorScheme(appearance);
   }
 
+  /**
+   * Keeps the page root on the app's mode and tells the host, which then gives the iframe the same color-scheme. A root
+   * and an iframe on different schemes get an opaque canvas painted behind the page; the root changes first, so the
+   * canvas the browser may paint in between already has the new mode's color. Only the root's inline color-scheme is
+   * written.
+   */
   private applyColorScheme(appearance: TAppearance | null): void {
     if (!this.colorSchemeOptIn || !appearance || typeof document === "undefined") return;
     document.documentElement.style.colorScheme = appearance.mode;

@@ -153,7 +153,7 @@ export type TData = {
 
 export type TReadyOptions = {
   /** Host features to opt into. `"color-scheme"` makes the host set the iframe's `color-scheme` to the app's mode. */
-  features?: Array<"viewport" | "color-scheme" | (string & {})>;
+  features?: ReadonlyArray<"viewport" | "color-scheme" | (string & {})>;
   header?: {
     absolute?: boolean;
     color?: string;

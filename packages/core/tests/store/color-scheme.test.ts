@@ -244,6 +244,23 @@ describe("color-scheme opt-in", () => {
     expect(reports().at(-1)).toEqual({ method: "report-color-scheme", colorScheme: null, pageID });
   });
 
+  it("posts nothing and leaves the root alone on a ready() after destroy(), until initialize()", () => {
+    // A constant, as a widget would hoist it: the type takes a readonly list.
+    const OPT_IN = { features: ["color-scheme"] } as const;
+    start({ features: ["viewport"] });
+    send(dark);
+    store.destroy();
+    vi.mocked(window.parent.postMessage).mockClear();
+
+    store.ready(OPT_IN);
+
+    expect(posted()).toEqual([]);
+    expect(document.documentElement.style.colorScheme).toBe("");
+
+    store.initialize();
+    expect(handshakes()).toEqual([{ loaded: true, features: ["viewport"] }]);
+  });
+
   it("takes nothing back when the page leaves with no scheme from the SDK on its root", () => {
     start({ features: ["viewport"] });
     send(dark);
