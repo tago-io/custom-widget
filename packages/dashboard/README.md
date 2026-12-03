@@ -166,7 +166,7 @@ saveButton.disabled = !endpoints.some((endpoint) => endpoint.id === ANALYSIS_ID)
 
 [`examples/setpoint-form.html`](./examples/setpoint-form.html) is the whole form, built on the docs.tago.io recipe [Validate a Custom Dashboard form](https://docs.tago.io/docs/tagoio/analysis/endpoints/recipes/validate-dashboard-form). The Endpoint's own limits on body size, execution time, and calls per minute are in [Using Endpoints](https://docs.tago.io/docs/tagoio/analysis/endpoints/using-endpoints). A call past one of them resolves with the status the Endpoint answers, such as `413`, `429`, or `504`.
 
-### Theme
+### Theme and appearance
 
 ```ts
 theme.get(): "dark" | "light"
@@ -186,6 +186,41 @@ TagoDashboard.theme.subscribe(() => {
 `getInitialTheme()` reads the theme the host puts on the shell URL, which is available before any message arrives — that is what lets you paint the right theme on the very first frame instead of flashing.
 
 Subscribers fire only on a real change. The host re-sends the current theme on any `<html>` class mutation, and the SDK filters those out.
+
+#### Appearance
+
+```ts
+appearance.get(): TDashboardAppearance
+appearance.subscribe(listener): () => void
+
+type TDashboardAppearance = {
+  mode: "light" | "dark";
+  variant: string;
+  palette: "default" | "high-contrast" | "eye-comfort" | "classic";
+};
+```
+
+The theme tells you light or dark. `appearance` adds the variant and palette the host shows, from the same `dashboard:theme` message:
+
+```js
+function paint() {
+  const { mode, variant, palette } = TagoDashboard.appearance.get();
+  document.documentElement.dataset.theme = mode;
+  document.documentElement.dataset.variant = variant;
+  document.documentElement.dataset.palette = palette;
+}
+paint();
+TagoDashboard.appearance.subscribe(paint);
+```
+
+`mode` always equals `theme.get()`. A host that predates this feature sends no variant or palette, so both read `"default"`, and a palette this SDK version does not know also reads `"default"`. Subscribers fire only when the mode, variant or palette really changes.
+
+#### Variants are different in TagoRUN and Admin
+
+- In Admin, `variant` is one of Admin's four variants: `default`, `high-contrast`, `eye-comfort` or `classic`.
+- In a TagoRUN app, `variant` is `default` or the ID of a variant the builder named. Do not match it against a fixed list.
+- `palette` is the shared vocabulary: the base palette (`default`, `high-contrast`, `eye-comfort` or `classic`) that the variant is built on. Branch on `palette` when you only need to know what the colors look like.
+- Embedded dashboards (Embed) always report `light`, `default` and `default`.
 
 ### Link parameters
 

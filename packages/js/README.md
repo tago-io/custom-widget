@@ -76,11 +76,11 @@ The SDK exposes everything through the global `window.TagoIO` object.
 
 ### Initialization
 
-| Function                   | Direction   | Description                                                                                |
-| -------------------------- | ----------- | ------------------------------------------------------------------------------------------ |
-| `TagoIO.ready()`           | You send    | Tells TagoIO your widget has finished loading. **Must be called** to activate your widget. |
-| `TagoIO.onStart(callback)` | You receive | Called when TagoIO starts your widget. Provides configuration, variables, and settings.    |
-| `TagoIO.onError(callback)` | You receive | Called when the dashboard reports a failed request ([Error Handling](#error-handling)).    |
+| Function                   | Direction   | Description                                                                                                                                                                                 |
+| -------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TagoIO.ready(options?)`   | You send    | Tells TagoIO your widget has finished loading. **Must be called** to activate your widget. `options.features` opts into host features, such as `"color-scheme"` ([Appearance](#appearance)) |
+| `TagoIO.onStart(callback)` | You receive | Called when TagoIO starts your widget. Provides configuration, variables, and settings.                                                                                                     |
+| `TagoIO.onError(callback)` | You receive | Called when the dashboard reports a failed request ([Error Handling](#error-handling)).                                                                                                     |
 
 ### Data Operations
 
@@ -101,7 +101,8 @@ The SDK exposes everything through the global `window.TagoIO` object.
 | Function                                  | Direction   | Description                                                                                                                                            |
 | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `TagoIO.onRealtime(callback)`             | You receive | Called with every data and resource block the widget has, each time that set changes ([Working with Real-time Data](#working-with-real-time-data))     |
-| `TagoIO.onSyncUserInformation(callback)`  | You receive | Called after each `ready()` with the viewer's token, language, runURL and preferences                                                                  |
+| `TagoIO.onSyncUserInformation(callback)`  | You receive | Called after `ready()` and again on every appearance change, with the viewer's token, language, runURL and preferences                                 |
+| `TagoIO.onSyncAppearance(callback)`       | You receive | Called with the app's mode, variant and palette when the widget starts and on every change ([Appearance](#appearance))                                 |
 | `TagoIO.onSyncBlueprintDevices(callback)` | You receive | Called when the dashboard sends blueprint device data. Read the selected devices from the widget's variables ([Blueprint Devices](#blueprint-devices)) |
 
 ### Utilities
@@ -393,7 +394,7 @@ window.TagoIO.onStart(function (widget) {
 
 ## User Information
 
-User information arrives once after each `ready()`, right after `onStart`. `token` is the viewer's own session token: keep it out of logs and third-party requests.
+User information arrives after each `ready()`, right after `onStart`, and the host sends it again whenever the app's appearance changes, so `onSyncUserInformation` fires again on each theme switch. Keep one-time setup out of that callback, or guard it. `token` is the viewer's own session token: keep it out of logs and third-party requests.
 
 ```javascript
 window.TagoIO.onSyncUserInformation(function (userInfo) {
@@ -402,6 +403,56 @@ window.TagoIO.onSyncUserInformation(function (userInfo) {
   console.log("Run URL:", userInfo.runURL);
 });
 ```
+
+## Appearance
+
+`onSyncAppearance` tells the widget which look the app is showing, so it can match the surrounding page:
+
+```javascript
+window.TagoIO.onSyncAppearance(function (appearance) {
+  // appearance = { mode: "dark", variant: "default", palette: "default" }
+  document.documentElement.dataset.mode = appearance.mode;
+  document.documentElement.dataset.palette = appearance.palette;
+});
+```
+
+| Field     | Type                                                         | Meaning                                                                                        |
+| --------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `mode`    | `"light" \| "dark"`                                          | The mode the app shows. With System, it is what the OS resolves to, never `"system"`           |
+| `variant` | `string`                                                     | The variant the viewer or builder picked. See below                                            |
+| `palette` | `"default" \| "high-contrast" \| "eye-comfort" \| "classic"` | The base palette the variant is built on. One this SDK version does not know reads `"default"` |
+
+The callback runs when the widget starts and again on every change, such as the viewer switching mode, with no reload. It does not replay for a callback you register after the first value arrived, so register it before `ready()`. A host that predates this feature sends no appearance: the callback never fires, so keep a default look until it does.
+
+### Variants are different in TagoRUN and Admin
+
+`variant` and `palette` do not mean the same thing everywhere:
+
+- In Admin, `variant` is one of Admin's four variants: `default`, `high-contrast`, `eye-comfort` or `classic`.
+- In a TagoRUN app, `variant` is `default` or the ID of a variant the builder named. Do not match it against a fixed list.
+- `palette` is the shared vocabulary: the base palette (`default`, `high-contrast`, `eye-comfort` or `classic`) that the variant is built on. Branch on `palette` when you only need to know what the colors look like.
+- Embedded dashboards (Embed) always report `light`, `default` and `default`.
+
+### Following the app's color scheme in CSS
+
+By default the widget's iframe keeps `color-scheme: normal`, so a page that declares no color scheme keeps a transparent background in dark mode. To have the iframe follow the app, opt in when you call `ready()`:
+
+```javascript
+window.TagoIO.ready({ features: ["color-scheme"] });
+```
+
+With the opt-in, the iframe and your page's root element both follow the app's mode. The SDK sets `color-scheme` on the root for you when the first appearance arrives and on every change, then tells the host, which switches the iframe to match. Do not declare a color scheme yourself. `light-dark()`, system colors and form controls then follow the app. Keeping the root on the same scheme as the iframe also keeps the page background transparent: if they disagree, Chrome and Safari paint an opaque backdrop behind the widget.
+
+`prefers-color-scheme` follows the app only in engines that pass the iframe's color scheme down, which today means Safari and the TagoRUN iOS app. In Chrome it follows the operating system, and so does the TagoRUN Android app, which runs TagoRUN in Android System WebView (Chromium). Firefox is untested. Read the mode from the SDK, and style with `light-dark()` or the mode value rather than `prefers-color-scheme` alone.
+
+```css
+body {
+  background: light-dark(#ffffff, #14161a);
+  color: light-dark(#14161a, #f2f3f5);
+}
+```
+
+Without the opt-in, use `onSyncAppearance` and set your own colors. The [appearance.html](./examples/appearance.html) example shows both.
 
 ## Navigation
 
@@ -545,6 +596,7 @@ This package includes HTML examples in the [`examples/`](./examples/) folder:
 | `navigation.html`       | Opening dashboards and web pages, closing a modal      |
 | `run-analysis.html`     | Running the widget's Analysis, showing what it writes  |
 | `call-endpoint.html`    | Saving a setpoint through an Analysis Endpoint         |
+| `appearance.html`       | Following the app's mode, variant and palette          |
 
 ## External Project Examples
 

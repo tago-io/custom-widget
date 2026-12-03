@@ -61,6 +61,7 @@ createRoot(document.getElementById("root")).render(
 | `useSqlQuery(queryID, params?, options?)` | `{ data, isLoading, error, refetch }` — pass `null` to stay idle      |
 | `useCallEndpoint()`                       | `{ callEndpoint, isCalling, error, reset }`, for an Analysis Endpoint |
 | `useDashboardTheme()`                     | `"dark" \| "light"`                                                   |
+| `useDashboardAppearance()`                | `{ mode, variant, palette }`, the theme plus the host's variant       |
 | `useDashboardStyle()`                     | the host's style object                                               |
 | `useDashboardParams()`                    | the parent page's querystring, read-only, string values               |
 | `useDashboardClient()`                    | the underlying client, for imperative calls                           |
@@ -129,7 +130,7 @@ function SetpointForm() {
 
 The whole form is in [`examples/setpoint-form.tsx`](./examples/setpoint-form.tsx). To list the Endpoints the viewer may call, for example to hide a form they cannot use, call `useDashboardClient().endpoint.list()`.
 
-## Theme
+## Theme and appearance
 
 `useDashboardTheme()` gives you the value; applying it is yours, because your CSS contract is not the SDK's to invent:
 
@@ -150,6 +151,28 @@ For a correct first paint, set it before React mounts — Vite's module entry is
 ```
 
 `useDashboardTheme` re-renders only on a real change: the host re-sends the current theme on any `<html>` class mutation, and those are filtered out before they reach React.
+
+### Appearance
+
+`useDashboardAppearance()` returns `{ mode, variant, palette }`, where `mode` is the same `"light"` or `"dark"` as `useDashboardTheme()`:
+
+```tsx
+const { mode, variant, palette } = useDashboardAppearance();
+useEffect(() => {
+  document.documentElement.dataset.theme = mode;
+  document.documentElement.dataset.variant = variant;
+  document.documentElement.dataset.palette = palette;
+}, [mode, variant, palette]);
+```
+
+A host that predates this feature sends no variant or palette, so both are `"default"`. The hook re-renders only when one of the three changes. The type is `TDashboardAppearance`.
+
+#### Variants are different in TagoRUN and Admin
+
+- In Admin, `variant` is one of Admin's four variants: `default`, `high-contrast`, `eye-comfort` or `classic`.
+- In a TagoRUN app, `variant` is `default` or the ID of a variant the builder named. Do not match it against a fixed list.
+- `palette` is the shared vocabulary: the base palette (`default`, `high-contrast`, `eye-comfort` or `classic`) that the variant is built on. Branch on `palette` when you only need to know what the colors look like.
+- Embedded dashboards (Embed) always report `light`, `default` and `default`.
 
 ## Link parameters
 

@@ -42,6 +42,21 @@
         <option value="light">light</option>
         <option value="dark">dark</option>
       </select>
+      <label for="variant">Variant</label>
+      <select id="variant">
+        <option value="default">default</option>
+        <option value="high-contrast">high-contrast</option>
+        <option value="eye-comfort">eye-comfort</option>
+        <option value="classic">classic</option>
+        <option value="3f9c1a7e">3f9c1a7e (TagoRUN builder variant)</option>
+      </select>
+      <label for="palette">Palette</label>
+      <select id="palette">
+        <option value="default">default</option>
+        <option value="high-contrast">high-contrast</option>
+        <option value="eye-comfort">eye-comfort</option>
+        <option value="classic">classic</option>
+      </select>
       <label for="params">Link params</label>
       <input id="params" value="device=abc123" placeholder="device=abc123&amp;from=2026-01-01" />
       <button id="reload">Reload</button>
@@ -65,6 +80,8 @@
 
         var shell = document.getElementById("shell");
         var themeSelect = document.getElementById("theme");
+        var variantSelect = document.getElementById("variant");
+        var paletteSelect = document.getElementById("palette");
         var srcInput = document.getElementById("src");
         var paramsInput = document.getElementById("params");
 
@@ -153,12 +170,22 @@
           return endpointAnswer(200, { ok: true, setpoint: setpoint });
         }
 
+        // Like the real host, the theme message carries the mode, variant and palette together.
+        function sendTheme() {
+          reply({
+            type: "dashboard:theme",
+            theme: themeSelect.value,
+            variant: variantSelect.value,
+            palette: paletteSelect.value,
+          });
+        }
+
         window.addEventListener("message", function (event) {
           var data = event.data;
           if (!data || typeof data !== "object") return;
 
           if (data.type === "dashboard:ready") {
-            reply({ type: "dashboard:theme", theme: themeSelect.value });
+            sendTheme();
             reply({ type: "dashboard:style", style: {} });
             // Like the real host, send params on ready only when there is something to forward.
             var params = readParams();
@@ -249,9 +276,9 @@
         }
 
         document.getElementById("reload").addEventListener("click", load);
-        themeSelect.addEventListener("change", function () {
-          reply({ type: "dashboard:theme", theme: themeSelect.value });
-        });
+        themeSelect.addEventListener("change", sendTheme);
+        variantSelect.addEventListener("change", sendTheme);
+        paletteSelect.addEventListener("change", sendTheme);
         // A change here stands in for the parent URL changing without a reload.
         paramsInput.addEventListener("change", function () {
           reply({ type: "dashboard:params", params: readParams() });

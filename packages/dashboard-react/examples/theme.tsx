@@ -13,10 +13,14 @@
  *          new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";
  *      </script>
  *
- * 2. Later changes, which is what useDashboardTheme is for.
+ * 2. Later changes, which is what useDashboardTheme is for. useDashboardAppearance returns the
+ *    same mode plus the host's variant and palette. In Admin the variant is one of its four;
+ *    in a TagoRUN app it is "default" or the ID of a variant the builder named, so branch on
+ *    the palette when you only need to know what the colors look like. A host that predates
+ *    this feature reports "default" for both.
  */
 
-import { DashboardProvider, useDashboardTheme } from "@tago-io/custom-dashboard-react";
+import { DashboardProvider, useDashboardAppearance, useDashboardTheme } from "@tago-io/custom-dashboard-react";
 import React, { useEffect } from "react";
 
 function App() {
@@ -29,17 +33,22 @@ function App() {
 
 function ThemedShell() {
   const theme = useDashboardTheme();
+  const { variant, palette } = useDashboardAppearance();
 
   // Mirror it wherever your styles expect it — a data attribute, a class, both.
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    document.documentElement.dataset.variant = variant;
+    document.documentElement.dataset.palette = palette;
+  }, [theme, variant, palette]);
 
   // This re-renders only when the theme really changes. The host re-sends the current theme
   // on any <html> class mutation on its side, and the SDK filters those out.
   return (
     <div style={{ padding: 20, fontFamily: "system-ui, sans-serif" }}>
-      <p>Host theme: {theme}</p>
+      <p>
+        Host theme: {theme}, variant: {variant}, palette: {palette}
+      </p>
       <Chart theme={theme} />
     </div>
   );
