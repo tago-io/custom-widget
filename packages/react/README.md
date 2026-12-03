@@ -70,15 +70,15 @@ Plan for the following:
 
 ### Receiving Data
 
-| Hook                        | Description                                                                                                                                                                                                               |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useWidget()`               | `{ widget, isLoading, variables, dashboardId, widgetId, label }`. `isLoading` stays `true` until the widget settings arrive                                                                                               |
-| `useRealtimeData(options?)` | `{ data, records, eventCount, lastUpdatedAt, clear }`: the realtime blocks and their records, with an optional `selector`                                                                                                 |
-| `useResourceData()`         | `{ resources, getByType, refresh, eventCount, lastUpdatedAt }`: platform resources (device list, users, entities)                                                                                                         |
-| `useUserInformation()`      | `{ userInformation, token, language, runURL, customPreferences, preferences, appearance }`, empty until it arrives after the widget settings; it arrives again on every appearance change, so the object changes identity |
-| `useBlueprintDevices()`     | `{ blueprintDevices, selected, settings }`, filled when the dashboard sends blueprint device data. Read the selected devices from `useWidget().variables`                                                                 |
-| `useWidgetErrors()`         | `{ lastError, errors, clearErrors }`: the failures the dashboard reports ([Widget errors](#widget-errors))                                                                                                                |
-| `useWidgetData()`           | Convenience: combines widget + realtime + errors                                                                                                                                                                          |
+| Hook                        | Description                                                                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useWidget()`               | `{ widget, isLoading, variables, dashboardId, widgetId, label }`. `isLoading` stays `true` until the widget settings arrive                                                            |
+| `useRealtimeData(options?)` | `{ data, records, eventCount, lastUpdatedAt, clear }`: the realtime blocks and their records, with an optional `selector`                                                              |
+| `useResourceData()`         | `{ resources, getByType, refresh, eventCount, lastUpdatedAt }`: platform resources (device list, users, entities)                                                                      |
+| `useUserInformation()`      | `{ userInformation, token, language, runURL, customPreferences, preferences, appearance }`, empty until it arrives after the widget settings; a theme switch changes only `appearance` |
+| `useBlueprintDevices()`     | `{ blueprintDevices, selected, settings }`, filled when the dashboard sends blueprint device data. Read the selected devices from `useWidget().variables`                              |
+| `useWidgetErrors()`         | `{ lastError, errors, clearErrors }`: the failures the dashboard reports ([Widget errors](#widget-errors))                                                                             |
+| `useWidgetData()`           | Convenience: combines widget + realtime + errors                                                                                                                                       |
 
 ### Filtering realtime data
 
@@ -436,7 +436,7 @@ function Card() {
 }
 ```
 
-`useUserInformation()` also returns it as `appearance`. The host sends the whole user information again on every appearance change, so that hook returns a new object on each theme switch: keep one-time setup out of an effect that depends on it.
+`useUserInformation()` also returns it as `appearance`. A theme switch changes only that field: `userInformation` stays the same object, so an effect that depends on it does not run again.
 
 `appearance` is `{ mode, variant, palette }`:
 

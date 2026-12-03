@@ -68,6 +68,20 @@ describe("useAppearance", () => {
     expect(result.current).toBe(first);
   });
 
+  it("follows a later appearance message, and useUserInformation keeps the same userInformation", () => {
+    const { result } = renderHook(() => ({ appearance: useAppearance(), info: useUserInformation() }), { wrapper });
+    send(light);
+    const { userInformation } = result.current.info;
+
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data: { appearance: { ...light, mode: "dark" } } }));
+    });
+
+    expect(result.current.appearance).toEqual({ ...light, mode: "dark" });
+    expect(result.current.info.appearance).toEqual({ ...light, mode: "dark" });
+    expect(result.current.info.userInformation).toBe(userInformation);
+  });
+
   it("is also exposed by useUserInformation", () => {
     const { result } = renderHook(() => useUserInformation(), { wrapper });
     expect(result.current.appearance).toBeNull();

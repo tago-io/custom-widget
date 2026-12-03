@@ -211,6 +211,39 @@ describe("color-scheme opt-in", () => {
     expect(reports()).toEqual([]);
   });
 
+  it("starts a store that replaces another from the scheme the last one left on the root", () => {
+    start({ features: ["color-scheme"] });
+    send(dark);
+    const pageID = handshakes()[0]?.pageID;
+    store.destroy();
+
+    start({ features: ["color-scheme"] });
+
+    expect(handshakes().at(-1)).toEqual({ loaded: true, features: ["color-scheme"], colorScheme: "dark", pageID });
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+  });
+
+  it("clears the scheme a replaced store left on the root when the new one does not opt in", () => {
+    start({ features: ["color-scheme"] });
+    send(dark);
+    store.destroy();
+
+    start({ features: ["viewport"] });
+
+    expect(document.documentElement.style.colorScheme).toBe("");
+  });
+
+  it("takes the scheme back as the page leaves after its store is destroyed", () => {
+    start({ features: ["color-scheme"] });
+    send(dark);
+    const pageID = handshakes()[0]?.pageID;
+    store.destroy();
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(reports().at(-1)).toEqual({ method: "report-color-scheme", colorScheme: null, pageID });
+  });
+
   it("takes nothing back when the page leaves with no scheme from the SDK on its root", () => {
     start({ features: ["viewport"] });
     send(dark);
@@ -222,6 +255,23 @@ describe("color-scheme opt-in", () => {
     vi.mocked(window.parent.postMessage).mockClear();
     window.dispatchEvent(new Event("pagehide"));
     expect(reports()).toEqual([]);
+  });
+});
+
+describe("the page ID", () => {
+  it("is made when a widget first opts in, not when the SDK loads", async () => {
+    const randomUUID = vi.spyOn(globalThis.crypto, "randomUUID");
+    vi.resetModules();
+    const { WidgetStore: FreshStore } = await import("../../src/store/widget-store.js");
+    expect(randomUUID).not.toHaveBeenCalled();
+
+    window.parent.postMessage = vi.fn() as typeof window.parent.postMessage;
+    const fresh = new FreshStore();
+    fresh.ready({ features: ["color-scheme"] });
+    fresh.destroy();
+
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    randomUUID.mockRestore();
   });
 });
 
@@ -239,24 +289,17 @@ describe("appearance from the host", () => {
     document.documentElement.style.colorScheme = "";
   });
 
-  it("keeps a valid appearance as sent", () => {
+  it("keeps a valid appearance as sent, apart from userInformation", () => {
     send({ mode: "dark", variant: "qaNight", palette: "eye-comfort" });
 
-    expect(store.getSnapshot().userInformation?.appearance).toEqual({
-      mode: "dark",
-      variant: "qaNight",
-      palette: "eye-comfort",
-    });
+    expect(store.getSnapshot().appearance).toEqual({ mode: "dark", variant: "qaNight", palette: "eye-comfort" });
+    expect(store.getSnapshot().userInformation).toEqual({ token: "t", language: "en", runURL: null });
   });
 
   it("reads a palette or variant the types do not promise as default", () => {
     send({ mode: "light", variant: 7, palette: "future-palette" });
 
-    expect(store.getSnapshot().userInformation?.appearance).toEqual({
-      mode: "light",
-      variant: "default",
-      palette: "default",
-    });
+    expect(store.getSnapshot().appearance).toEqual({ mode: "light", variant: "default", palette: "default" });
   });
 
   it.each([undefined, null, "dark", { mode: "system", variant: "default", palette: "default" }])(
@@ -265,10 +308,44 @@ describe("appearance from the host", () => {
       store.ready({ features: ["color-scheme"] });
       send(appearance);
 
-      const userInformation = store.getSnapshot().userInformation;
+      const { userInformation, appearance: kept } = store.getSnapshot();
       expect(userInformation?.token).toBe("t");
       expect(userInformation).not.toHaveProperty("appearance");
+      expect(kept).toBeNull();
       expect(document.documentElement.style.colorScheme).toBe("");
     }
   );
+
+  it("follows a later appearance message and leaves userInformation as the handshake sent it", () => {
+    store.ready({ features: ["color-scheme"] });
+    send(light);
+    const { userInformation } = store.getSnapshot();
+
+    window.dispatchEvent(new MessageEvent("message", { data: { appearance: dark } }));
+
+    expect(store.getSnapshot().appearance).toEqual(dark);
+    expect(store.getSnapshot().userInformation).toBe(userInformation);
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+  });
+
+  it("keeps the same appearance object for a repeat with the same values", () => {
+    send(dark);
+    const first = store.getSnapshot().appearance;
+
+    window.dispatchEvent(new MessageEvent("message", { data: { appearance: { ...dark } } }));
+    send({ ...dark });
+
+    expect(store.getSnapshot().appearance).toBe(first);
+  });
+
+  it("keeps the last appearance, and the root on it, when a message brings none", () => {
+    store.ready({ features: ["color-scheme"] });
+    send(dark);
+
+    send(undefined);
+    window.dispatchEvent(new MessageEvent("message", { data: { appearance: { mode: "system" } } }));
+
+    expect(store.getSnapshot().appearance).toEqual(dark);
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+  });
 });

@@ -21,11 +21,12 @@ const selector = (state: WidgetState): UseUserInformationReturn => ({
   runURL: state.userInformation?.runURL ?? null,
   customPreferences: state.userInformation?.custom_preferences ?? EMPTY_CUSTOM_PREFERENCES,
   preferences: state.userInformation?.preferences ?? null,
-  appearance: state.userInformation?.appearance ?? null,
+  appearance: state.appearance,
 });
 
+// userInformation arrives once per handshake; the appearance follows each change on its own.
 function userInfoEqual(a: UseUserInformationReturn, b: UseUserInformationReturn): boolean {
-  return a.userInformation === b.userInformation;
+  return a.userInformation === b.userInformation && a.appearance === b.appearance;
 }
 
 export function useUserInformation(): UseUserInformationReturn {

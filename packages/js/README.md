@@ -101,7 +101,7 @@ The SDK exposes everything through the global `window.TagoIO` object.
 | Function                                  | Direction   | Description                                                                                                                                            |
 | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `TagoIO.onRealtime(callback)`             | You receive | Called with every data and resource block the widget has, each time that set changes ([Working with Real-time Data](#working-with-real-time-data))     |
-| `TagoIO.onSyncUserInformation(callback)`  | You receive | Called after `ready()` and again on every appearance change, with the viewer's token, language, runURL and preferences                                 |
+| `TagoIO.onSyncUserInformation(callback)`  | You receive | Called after each `ready()` with the viewer's token, language, runURL and preferences                                                                  |
 | `TagoIO.onSyncAppearance(callback)`       | You receive | Called with the app's mode, variant and palette when the widget starts and on every change ([Appearance](#appearance))                                 |
 | `TagoIO.onSyncBlueprintDevices(callback)` | You receive | Called when the dashboard sends blueprint device data. Read the selected devices from the widget's variables ([Blueprint Devices](#blueprint-devices)) |
 
@@ -394,7 +394,7 @@ window.TagoIO.onStart(function (widget) {
 
 ## User Information
 
-User information arrives after each `ready()`, right after `onStart`, and the host sends it again whenever the app's appearance changes, so `onSyncUserInformation` fires again on each theme switch. Keep one-time setup out of that callback, or guard it. `token` is the viewer's own session token: keep it out of logs and third-party requests.
+User information arrives once after each `ready()`, right after `onStart`. A theme switch does not send it again: [`onSyncAppearance`](#appearance) follows the appearance. `token` is the viewer's own session token: keep it out of logs and third-party requests.
 
 ```javascript
 window.TagoIO.onSyncUserInformation(function (userInfo) {

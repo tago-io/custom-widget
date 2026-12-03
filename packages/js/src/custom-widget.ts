@@ -56,7 +56,7 @@ type TTagoIO = {
     callback?: TSendDataCallback
   ) => Promise<TData> | undefined;
   autoFill: boolean;
-  ready: (options?: TReadyOptions) => void;
+  ready: (options?: TReadyOptions | null) => void;
   openLink: (url: string) => void;
   closeModal: () => void;
   runAnalysis: (scope?: unknown) => void;
@@ -85,47 +85,54 @@ let funcSyncUserInfo: TUserInformationCallback | null = null;
 let funcSyncAppearance: TAppearanceCallback | null = null;
 let funcSyncBlueprintDevices: TSyncBlueprintDevicesCallback | null = null;
 
-// The host re-sends the whole userInformation on a change, so each arrival is a new object.
-function isSameAppearance(a: TAppearance, b: TAppearance | undefined): boolean {
-  return a.mode === b?.mode && a.variant === b.variant && a.palette === b.palette;
+/** Runs a widget's callback. One that throws is logged, and the callbacks after it still run. */
+function runCallback<T>(callback: ((value: T) => void) | null, value: T): void {
+  if (!callback) return;
+  try {
+    callback(value);
+  } catch (error) {
+    console.error("[TagoIO Widget] A callback threw an error:", error);
+  }
 }
 
 let prevState: WidgetState = store.getSnapshot();
 
 store.subscribe(() => {
   const state = store.getSnapshot();
-
-  if (state.userInformation && state.userInformation !== prevState.userInformation && funcSyncUserInfo) {
-    funcSyncUserInfo(state.userInformation);
-  }
-
-  const appearance = state.userInformation?.appearance;
-  if (appearance && !isSameAppearance(appearance, prevState.userInformation?.appearance) && funcSyncAppearance) {
-    funcSyncAppearance(appearance);
-  }
-
-  if (state.blueprintDevices && state.blueprintDevices !== prevState.blueprintDevices && funcSyncBlueprintDevices) {
-    funcSyncBlueprintDevices(state.blueprintDevices);
-  }
-
-  if (state.widget && state.widget !== prevState.widget && funcStart) {
-    funcStart(state.widget);
-  }
-
-  if (state.realtimeData !== prevState.realtimeData && state.realtimeData.length > 0 && funcRealtime) {
-    funcRealtime(state.realtimeData);
-  }
-
-  if (state.errors.length > prevState.errors.length && funcError) {
-    const newError = state.errors[state.errors.length - 1];
-    funcError(newError as unknown as TEventData);
-  }
-
+  const prev = prevState;
+  // Moved on before any callback runs, so a callback that throws is not called again for the same change.
   prevState = state;
+
+  if (state.userInformation && state.userInformation !== prev.userInformation) {
+    runCallback(funcSyncUserInfo, state.userInformation);
+  }
+
+  // The store keeps the same appearance object until its values change.
+  if (state.appearance && state.appearance !== prev.appearance) {
+    runCallback(funcSyncAppearance, state.appearance);
+  }
+
+  if (state.blueprintDevices && state.blueprintDevices !== prev.blueprintDevices) {
+    runCallback(funcSyncBlueprintDevices, state.blueprintDevices);
+  }
+
+  if (state.widget && state.widget !== prev.widget) {
+    runCallback(funcStart, state.widget);
+  }
+
+  if (state.realtimeData !== prev.realtimeData && state.realtimeData.length > 0) {
+    runCallback(funcRealtime, state.realtimeData);
+  }
+
+  if (state.errors.length > prev.errors.length) {
+    const newError = state.errors[state.errors.length - 1];
+    runCallback(funcError, newError as unknown as TEventData);
+  }
 });
 
-const onReady = (options: TReadyOptions = {}) => {
-  store.ready(options);
+// Plain JavaScript widgets may pass null, which `ready` has always accepted.
+const onReady = (options?: TReadyOptions | null) => {
+  store.ready(options ?? {});
 };
 
 const onStart = (callback: TStartCallback): void => {

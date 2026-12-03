@@ -241,6 +241,7 @@
     widget: null,
     realtimeData: [],
     userInformation: null,
+    appearance: null,
     blueprintDevices: null,
     errors: [],
     isReady: false,
@@ -359,28 +360,50 @@
       palette: APPEARANCE_PALETTES.find((known) => known === palette) ?? "default"
     };
   }
-  var PAGE_ID = generateId();
+  function isSameAppearance(a, b) {
+    return a.mode === b?.mode && a.variant === b.variant && a.palette === b.palette;
+  }
+  var pageID;
+  function getPageID() {
+    if (pageID === void 0) pageID = generateId();
+    return pageID;
+  }
+  var writtenColorScheme = null;
+  function rootColorScheme() {
+    if (writtenColorScheme === null || typeof document === "undefined") return null;
+    return document.documentElement.style.colorScheme === writtenColorScheme ? writtenColorScheme : null;
+  }
+  function postToHost(message) {
+    window.parent.postMessage(message, "*");
+  }
+  function retractColorScheme() {
+    if (rootColorScheme() !== null) {
+      postToHost({ method: "report-color-scheme", colorScheme: null, pageID: getPageID() });
+    }
+  }
+  function reportColorSchemeOnRestore(event) {
+    const scheme = rootColorScheme();
+    if (event.persisted && scheme !== null) {
+      postToHost({ method: "report-color-scheme", colorScheme: scheme });
+    }
+  }
   var WidgetStore = class {
     constructor(options = {}) {
       this.state = { ...INITIAL_STATE };
       this.listeners = /* @__PURE__ */ new Set();
       this.initialized = false;
       this.colorSchemeOptIn = false;
-      this.rootColorScheme = null;
       this.unsubBridge = null;
       this.endpointCallKeys = /* @__PURE__ */ new Set();
       this.handleInbound = (data) => {
         const partial = {};
         if (data.userInformation) {
-          const userInformation = { ...data.userInformation };
-          const appearance = readAppearance(userInformation.appearance);
-          if (appearance) {
-            userInformation.appearance = appearance;
-          } else {
-            delete userInformation.appearance;
-          }
+          const { appearance, ...userInformation } = data.userInformation;
           partial.userInformation = userInformation;
-          this.applyColorScheme(appearance);
+          this.receiveAppearance(appearance, partial);
+        }
+        if (data.appearance !== void 0) {
+          this.receiveAppearance(data.appearance, partial);
         }
         if (data.blueprintDevices) {
           partial.blueprintDevices = data.blueprintDevices;
@@ -419,16 +442,6 @@
       };
       this.getServerSnapshot = () => {
         return SERVER_SNAPSHOT;
-      };
-      this.retractColorScheme = () => {
-        if (this.rootColorScheme !== null) {
-          this.bridge.send({ method: "report-color-scheme", colorScheme: null, pageID: PAGE_ID });
-        }
-      };
-      this.reportColorSchemeOnRestore = (event) => {
-        if (event.persisted && this.rootColorScheme !== null) {
-          this.bridge.send({ method: "report-color-scheme", colorScheme: this.rootColorScheme });
-        }
       };
       this.strategy = options.realtimeStrategy ?? "merge";
       this.maxRecords = options.realtimeMaxRecords ?? 1e3;
@@ -491,15 +504,13 @@
       this.bridge.send({
         loaded: true,
         ...options,
-        ...this.colorSchemeOptIn && { colorScheme: this.rootColorScheme, pageID: PAGE_ID }
+        ...this.colorSchemeOptIn && { colorScheme: rootColorScheme(), pageID: getPageID() }
       });
       if (this.colorSchemeOptIn) {
-        this.applyColorScheme(this.state.userInformation?.appearance);
-      } else if (this.rootColorScheme !== null && typeof document !== "undefined") {
+        this.applyColorScheme(this.state.appearance);
+      } else if (rootColorScheme() !== null) {
         document.documentElement.style.colorScheme = "";
-        this.rootColorScheme = null;
-        window.removeEventListener("pagehide", this.retractColorScheme);
-        window.removeEventListener("pageshow", this.reportColorSchemeOnRestore);
+        writtenColorScheme = null;
       }
     }
     /**
@@ -508,12 +519,24 @@
      * canvas the browser may paint in between already has the new mode's color. Only the root's inline color-scheme is
      * written.
      */
+    /**
+     * Keeps an appearance the host sent, as the same object while its values stay the same, and puts its mode on the root
+     * when the widget opted in. One without a light or dark mode, such as none from an older host, changes nothing.
+     */
+    receiveAppearance(value, partial) {
+      const appearance = readAppearance(value);
+      if (!appearance) return;
+      if (!isSameAppearance(appearance, this.state.appearance)) {
+        partial.appearance = appearance;
+      }
+      this.applyColorScheme(appearance);
+    }
     applyColorScheme(appearance) {
       if (!this.colorSchemeOptIn || !appearance || typeof document === "undefined") return;
       document.documentElement.style.colorScheme = appearance.mode;
-      this.rootColorScheme = appearance.mode;
-      window.addEventListener("pagehide", this.retractColorScheme);
-      window.addEventListener("pageshow", this.reportColorSchemeOnRestore);
+      writtenColorScheme = appearance.mode;
+      window.addEventListener("pagehide", retractColorScheme);
+      window.addEventListener("pageshow", reportColorSchemeOnRestore);
       this.bridge.send({ method: "report-color-scheme", colorScheme: appearance.mode });
     }
     destroy() {
@@ -522,10 +545,6 @@
       this.listeners.clear();
       this.initialized = false;
       this.colorSchemeOptIn = false;
-      if (typeof window !== "undefined") {
-        window.removeEventListener("pagehide", this.retractColorScheme);
-        window.removeEventListener("pageshow", this.reportColorSchemeOnRestore);
-      }
     }
     sendData(records) {
       const vars = Array.isArray(records) ? records : [records];
@@ -659,36 +678,41 @@
   var funcSyncUserInfo = null;
   var funcSyncAppearance = null;
   var funcSyncBlueprintDevices = null;
-  function isSameAppearance(a, b) {
-    return a.mode === b?.mode && a.variant === b.variant && a.palette === b.palette;
+  function runCallback(callback, value) {
+    if (!callback) return;
+    try {
+      callback(value);
+    } catch (error) {
+      console.error("[TagoIO Widget] A callback threw an error:", error);
+    }
   }
   var prevState = store.getSnapshot();
   store.subscribe(() => {
     const state = store.getSnapshot();
-    if (state.userInformation && state.userInformation !== prevState.userInformation && funcSyncUserInfo) {
-      funcSyncUserInfo(state.userInformation);
-    }
-    const appearance = state.userInformation?.appearance;
-    if (appearance && !isSameAppearance(appearance, prevState.userInformation?.appearance) && funcSyncAppearance) {
-      funcSyncAppearance(appearance);
-    }
-    if (state.blueprintDevices && state.blueprintDevices !== prevState.blueprintDevices && funcSyncBlueprintDevices) {
-      funcSyncBlueprintDevices(state.blueprintDevices);
-    }
-    if (state.widget && state.widget !== prevState.widget && funcStart) {
-      funcStart(state.widget);
-    }
-    if (state.realtimeData !== prevState.realtimeData && state.realtimeData.length > 0 && funcRealtime) {
-      funcRealtime(state.realtimeData);
-    }
-    if (state.errors.length > prevState.errors.length && funcError) {
-      const newError = state.errors[state.errors.length - 1];
-      funcError(newError);
-    }
+    const prev = prevState;
     prevState = state;
+    if (state.userInformation && state.userInformation !== prev.userInformation) {
+      runCallback(funcSyncUserInfo, state.userInformation);
+    }
+    if (state.appearance && state.appearance !== prev.appearance) {
+      runCallback(funcSyncAppearance, state.appearance);
+    }
+    if (state.blueprintDevices && state.blueprintDevices !== prev.blueprintDevices) {
+      runCallback(funcSyncBlueprintDevices, state.blueprintDevices);
+    }
+    if (state.widget && state.widget !== prev.widget) {
+      runCallback(funcStart, state.widget);
+    }
+    if (state.realtimeData !== prev.realtimeData && state.realtimeData.length > 0) {
+      runCallback(funcRealtime, state.realtimeData);
+    }
+    if (state.errors.length > prev.errors.length) {
+      const newError = state.errors[state.errors.length - 1];
+      runCallback(funcError, newError);
+    }
   });
-  var onReady = (options = {}) => {
-    store.ready(options);
+  var onReady = (options) => {
+    store.ready(options ?? {});
   };
   var onStart = (callback) => {
     funcStart = callback;

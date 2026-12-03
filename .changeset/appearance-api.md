@@ -12,6 +12,8 @@ Widgets and Custom Dashboards can read the mode, variant and palette the app sho
 
 A widget can have its iframe follow the app's mode: call `ready({ features: ["color-scheme"] })` (the `readyOptions` prop in React). The SDK then sets `color-scheme` on the page root at the first appearance and on every change, and tells the host, which gives the iframe the same scheme. `light-dark()`, system colors and form controls follow the app and the background stays transparent. `prefers-color-scheme` follows the app only in Safari and the TagoRUN iOS app; in Chrome and the TagoRUN Android app (Android System WebView) it follows the operating system. Without the opt-in, the iframe keeps `color-scheme: normal`.
 
-The host sends `userInformation` again on every appearance change, so `onSyncUserInformation` fires again on each theme switch and `useUserInformation()` returns a new object. Keep one-time setup out of that callback.
+A theme switch reaches the widget as its own `appearance` message. `userInformation` still arrives once after each `ready()`, so `onSyncUserInformation`, and effects that depend on `useUserInformation().userInformation`, do not run again. Older SDKs ignore that message and read the appearance only from the handshake.
 
-New types: `TAppearance`, `TAppearancePalette` (core), `TDashboardAppearance`, `TDashboardPalette` (dashboard). `TUserInformation` gains an optional `appearance`, and `TReadyOptions` an optional `features`.
+A widget callback that throws is logged, and the callbacks after it still run. Before, it also stopped `onStart`, `onRealtime` and `onError` from running until the next change.
+
+New types: `TAppearance`, `TAppearancePalette` (core), `TDashboardAppearance`, `TDashboardPalette` (dashboard). `WidgetState` gains `appearance`, and `TReadyOptions` an optional `features`.

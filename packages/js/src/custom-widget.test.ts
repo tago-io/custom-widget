@@ -8,6 +8,7 @@ import {
   onRealtime,
   onStart,
   onSyncAppearance,
+  onSyncUserInformation,
   runAnalysis,
   sendData,
 } from "./custom-widget";
@@ -436,8 +437,65 @@ describe("onSyncAppearance", () => {
     expect(callback).not.toHaveBeenCalled();
   });
 
+  it("fires for a later appearance message, and onSyncUserInformation does not", () => {
+    simulateMessage({ userInformation: userInformation(light) });
+    const callback = vi.fn();
+    const setup = vi.fn();
+    onSyncAppearance(callback);
+    onSyncUserInformation(setup);
+
+    simulateMessage({ appearance: { ...light, mode: "dark" } });
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith({ ...light, mode: "dark" });
+    expect(setup).not.toHaveBeenCalled();
+    onSyncUserInformation(() => {});
+  });
+
   it("is exposed on window.TagoIO", () => {
     expect(window.TagoIO.onSyncAppearance).toBe(onSyncAppearance);
+  });
+});
+
+describe("a callback that throws", () => {
+  afterEach(() => {
+    onSyncUserInformation(() => {});
+    onRealtime(mockOnRealtimeCallback);
+    vi.restoreAllMocks();
+  });
+
+  it("is logged, and the callbacks after it still run, once per change", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const setup = vi.fn(() => {
+      throw new Error("setup ran twice");
+    });
+    const realtime = vi.fn();
+    const appearance = vi.fn();
+    onSyncUserInformation(setup);
+    onRealtime(realtime);
+    onSyncAppearance(appearance);
+
+    simulateMessage({
+      userInformation: {
+        token: "t",
+        language: "en",
+        runURL: null,
+        appearance: { mode: "dark", variant: "a", palette: "default" },
+      },
+    });
+    simulateMessage({
+      realtime: [
+        {
+          data: { variable: ["v"], origin: "d", bucket: "b" },
+          result: [{ id: "after-throw", variable: "v", device: "d", bucket: "b", time: "t", value: 1 }],
+        },
+      ],
+    });
+
+    expect(setup).toHaveBeenCalledTimes(1);
+    expect(appearance).toHaveBeenCalledTimes(1);
+    expect(realtime).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledWith("[TagoIO Widget] A callback threw an error:", expect.any(Error));
   });
 });
 
@@ -453,6 +511,15 @@ describe("ready", () => {
     window.parent.postMessage = postMessage;
 
     window.TagoIO.ready();
+
+    expect(postMessage).toHaveBeenCalledWith({ loaded: true }, "*");
+  });
+
+  it("posts a bare loaded message for null, as it always has", () => {
+    const postMessage = vi.fn();
+    window.parent.postMessage = postMessage;
+
+    window.TagoIO.ready(null);
 
     expect(postMessage).toHaveBeenCalledWith({ loaded: true }, "*");
   });

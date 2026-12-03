@@ -62,8 +62,6 @@ export type TUserInformation = {
   token: string | null;
   language: string | null;
   runURL: string | null;
-  /** Absent when the host is too old to send it. */
-  appearance?: TAppearance;
   custom_preferences?: Record<string, string>;
   preferences?: TUserPreferences;
 };
@@ -360,6 +358,11 @@ export type TEventData = {
   key?: string;
   message?: string;
   userInformation?: TUserInformation;
+  /**
+   * The app's appearance after it changes. The handshake carries the first one inside `userInformation`, which the
+   * host sends only then, so a widget's user-information callback does not run again on a theme switch.
+   */
+  appearance?: unknown;
   blueprintDevices?: TBlueprintDevicesSyncData;
   result?: TDataRecord[] | TResultData[];
   /**
@@ -396,6 +399,11 @@ export type WidgetState = {
   widget: TWidget | null;
   realtimeData: TRealtimeData[];
   userInformation: TUserInformation | null;
+  /**
+   * The app's mode, variant and palette, from the handshake and each later change. null until the host sends one;
+   * older hosts never do. A message without one keeps the last.
+   */
+  appearance: TAppearance | null;
   blueprintDevices: TBlueprintDevicesSyncData | null;
   errors: TError[];
   isReady: boolean;
