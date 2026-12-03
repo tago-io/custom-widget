@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { createHostWindow, dispatch, setupClient } from "../helpers/host.js";
 
@@ -12,8 +12,13 @@ afterEach(() => {
 
 describe("appearance", () => {
   it("starts from the URL's mode with the default variant and palette", () => {
+    window.history.replaceState(null, "", "?theme=dark");
+    onTestFinished(() => window.history.replaceState(null, "", window.location.pathname));
+
     ctx = setupClient();
-    expect(ctx.client.appearance.get()).toEqual({ mode: "light", variant: "default", palette: "default" });
+
+    expect(ctx.client.appearance.get()).toEqual({ mode: "dark", variant: "default", palette: "default" });
+    expect(ctx.client.theme.get()).toBe("dark");
   });
 
   it("takes mode, variant and palette from the host and notifies", () => {

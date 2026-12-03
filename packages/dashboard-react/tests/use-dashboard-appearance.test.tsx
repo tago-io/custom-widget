@@ -1,14 +1,18 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished } from "vite-plus/test";
 
 import { useDashboardAppearance } from "../src/hooks/use-dashboard-appearance.js";
 import { createHarness } from "./helpers/harness.js";
 
 describe("useDashboardAppearance", () => {
   it("starts from the URL's mode with the default variant and palette", () => {
+    window.history.replaceState(null, "", "?theme=dark");
+    onTestFinished(() => window.history.replaceState(null, "", window.location.pathname));
+
     const harness = createHarness();
     const { result } = renderHook(() => useDashboardAppearance(), { wrapper: harness.wrapper });
-    expect(result.current).toEqual({ mode: "light", variant: "default", palette: "default" });
+
+    expect(result.current).toEqual({ mode: "dark", variant: "default", palette: "default" });
   });
 
   it("follows the host", async () => {
