@@ -1,4 +1,5 @@
 export * from "@tago-io/custom-widget-core";
+export { useAppearance } from "./hooks/use-appearance.js";
 export { useBlueprintDevices } from "./hooks/use-blueprint-devices.js";
 export { useCallEndpoint } from "./hooks/use-call-endpoint.js";
 export { useDeleteData } from "./hooks/use-delete-data.js";
