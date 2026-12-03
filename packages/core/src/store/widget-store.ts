@@ -12,6 +12,8 @@ import type {
   TEndpointCallResult,
   TEndpointQueryValue,
   TError,
+  TAppearance,
+  TAppearancePalette,
   TReadyOptions,
   TRealtimeData,
   TResourceEditInput,
@@ -194,6 +196,29 @@ function readEndpointResult<TBody>(reply: unknown): TEndpointCallResult<TBody> {
   throw endpointCallError("api_error", "The dashboard sent a malformed reply.");
 }
 
+const APPEARANCE_PALETTES: readonly TAppearancePalette[] = ["default", "high-contrast", "eye-comfort", "classic"];
+
+/**
+ * The host's appearance as the types promise it, or undefined without a light or dark mode. A palette from a newer
+ * host reads as "default", and so does a missing variant, as in the dashboard SDK.
+ */
+function readAppearance(value: unknown): TAppearance | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { mode, variant, palette } = value as Record<string, unknown>;
+  if (mode !== "light" && mode !== "dark") return undefined;
+  return {
+    mode,
+    variant: typeof variant === "string" ? variant : "default",
+    palette: APPEARANCE_PALETTES.find((known) => known === palette) ?? "default",
+  };
+}
+
+/**
+ * Names this page to the host with an opted-in `loaded` and with the report that takes the scheme back. That report is
+ * sent as the page leaves, and browsers deliver it with no `source`, so this is how the host knows its iframe.
+ */
+const PAGE_ID = generateId();
+
 export class WidgetStore {
   private state: WidgetState = { ...INITIAL_STATE };
   private listeners = new Set<() => void>();
@@ -203,6 +228,9 @@ export class WidgetStore {
   private maxRecords: number;
   private readyOptions: TReadyOptions;
   private bridgeOptions: { allowedOrigins?: string[] };
+  private colorSchemeOptIn = false;
+  /** The color-scheme the SDK set on the page's root, which the host mirrors on the iframe; null when it set none. */
+  private rootColorScheme: TAppearance["mode"] | null = null;
   private unsubBridge: (() => void) | null = null;
   /** Keys of the callEndpoint requests in flight, so a failure reply to one is known even without `method`. */
   private endpointCallKeys = new Set<string>();
@@ -224,7 +252,15 @@ export class WidgetStore {
     const partial: Partial<WidgetState> = {};
 
     if (data.userInformation) {
-      partial.userInformation = data.userInformation;
+      const userInformation = { ...data.userInformation };
+      const appearance = readAppearance(userInformation.appearance);
+      if (appearance) {
+        userInformation.appearance = appearance;
+      } else {
+        delete userInformation.appearance;
+      }
+      partial.userInformation = userInformation;
+      this.applyColorScheme(appearance);
     }
 
     if (data.blueprintDevices) {
@@ -325,14 +361,70 @@ export class WidgetStore {
       }
     }
 
-    this.bridge.send({ loaded: true, ...this.readyOptions });
+    this.ready(this.readyOptions);
   }
+
+  /**
+   * Tells the host the widget is loaded. Opting into `"color-scheme"` also keeps the page root's color-scheme on the
+   * app's mode. While opted in, the SDK owns the root's inline color-scheme; a later `ready()` without the opt-in
+   * clears it.
+   */
+  ready(options: TReadyOptions = {}): void {
+    // The host accepts the feature only from an array of strings, so anything else must not opt in here either.
+    const features: unknown = options.features;
+    this.colorSchemeOptIn =
+      Array.isArray(features) && features.every((f) => typeof f === "string") && features.includes("color-scheme");
+    // An opted-in `loaded` tells the host what the root shows now, so a repeated ready() keeps the iframe's scheme and
+    // a new page in the same iframe starts from none.
+    this.bridge.send({
+      loaded: true,
+      ...options,
+      ...(this.colorSchemeOptIn && { colorScheme: this.rootColorScheme, pageID: PAGE_ID }),
+    });
+    if (this.colorSchemeOptIn) {
+      this.applyColorScheme(this.state.userInformation?.appearance);
+    } else if (this.rootColorScheme !== null && typeof document !== "undefined") {
+      document.documentElement.style.colorScheme = "";
+      this.rootColorScheme = null;
+      window.removeEventListener("pagehide", this.retractColorScheme);
+    }
+  }
+
+  /**
+   * Keeps the page root on the app's mode and tells the host, which then gives the iframe the same color-scheme. A root
+   * and an iframe on different schemes get an opaque canvas painted behind the page; the root changes first, so the
+   * canvas the browser may paint in between already has the new mode's color. Only the root's inline color-scheme is
+   * written.
+   */
+  private applyColorScheme(appearance: TAppearance | undefined): void {
+    if (!this.colorSchemeOptIn || !appearance || typeof document === "undefined") return;
+    document.documentElement.style.colorScheme = appearance.mode;
+    this.rootColorScheme = appearance.mode;
+    // The same listener is added once, however often this runs.
+    window.addEventListener("pagehide", this.retractColorScheme);
+    this.bridge.send({ method: "report-color-scheme", colorScheme: appearance.mode });
+  }
+
+  /**
+   * The page is leaving while the host mirrors its root's scheme. The host drops it, so the next page in this iframe,
+   * with or without the SDK, starts from `normal` instead of a scheme its root does not have.
+   */
+  private retractColorScheme = (): void => {
+    if (this.rootColorScheme !== null) {
+      this.bridge.send({ method: "report-color-scheme", colorScheme: null, pageID: PAGE_ID });
+    }
+  };
 
   destroy(): void {
     this.unsubBridge?.();
     this.bridge.destroy();
     this.listeners.clear();
     this.initialized = false;
+    // The root keeps the last scheme, which still matches the iframe; the next ready() decides the opt-in again.
+    this.colorSchemeOptIn = false;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", this.retractColorScheme);
+    }
   }
 
   sendData(records: TDataRecordInput | TDataRecordInput[]): Promise<TData> {

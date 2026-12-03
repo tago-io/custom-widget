@@ -7,7 +7,8 @@ export type TMethod =
   | "close-modal"
   | "run-analysis"
   | "refresh-resources"
-  | "call-endpoint";
+  | "call-endpoint"
+  | "report-color-scheme";
 
 /** GeoJSON Point location format. */
 export type TLocationGeoJSON = {
@@ -44,10 +45,25 @@ export type TUserPreferences = {
   decimal_separator?: string;
 };
 
+/** The Admin base palette behind the picked variant. */
+export type TAppearancePalette = "default" | "high-contrast" | "eye-comfort" | "classic";
+
+/**
+ * How the host app looks right now. `variant` is the identity of the picked variant, which is
+ * not shared between Admin and TagoRUN; `palette` is the Admin base palette it is built on.
+ */
+export type TAppearance = {
+  mode: "light" | "dark";
+  variant: string;
+  palette: TAppearancePalette;
+};
+
 export type TUserInformation = {
   token: string | null;
   language: string | null;
   runURL: string | null;
+  /** Absent when the host is too old to send it. */
+  appearance?: TAppearance;
   custom_preferences?: Record<string, string>;
   preferences?: TUserPreferences;
 };
@@ -138,6 +154,8 @@ export type TData = {
 };
 
 export type TReadyOptions = {
+  /** Host features to opt into. `"color-scheme"` makes the host set the iframe's `color-scheme` to the app's mode. */
+  features?: Array<"viewport" | "color-scheme" | (string & {})>;
   header?: {
     absolute?: boolean;
     color?: string;
@@ -365,6 +383,13 @@ export type TMessage = {
   scope?: unknown;
   /** The request of an operation that takes one, such as call-endpoint. */
   payload?: unknown;
+  /**
+   * With an opted-in `loaded` and with report-color-scheme: the color-scheme the SDK set on the page's root, or null
+   * when it has set none, or, in a report, when the page is leaving.
+   */
+  colorScheme?: TAppearance["mode"] | null;
+  /** With an opted-in `loaded` and the report that takes the scheme back as the page leaves: names this page. */
+  pageID?: string;
 };
 
 export type WidgetState = {
