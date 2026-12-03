@@ -322,8 +322,7 @@ export class DashboardClient {
         return;
       }
       if (message.kind === "theme") {
-        this.setTheme(message.theme);
-        this.setAppearance({
+        this.setTheme(message.theme, {
           mode: message.theme,
           variant: message.variant ?? "default",
           palette: toPalette(message.palette),
@@ -365,26 +364,25 @@ export class DashboardClient {
     }
   }
 
-  private setTheme(theme: TDashboardTheme): void {
+  /** Both values change before either store tells its subscribers, so each subscriber reads the other's new value. */
+  private setTheme(theme: TDashboardTheme, appearance: TDashboardAppearance): void {
     // The host re-sends the current theme on any <html> class mutation, so most of these repeat.
-    if (theme === this.themeValue) {
-      return;
-    }
-    this.themeValue = theme;
-    this.emit(this.themeListeners);
-  }
-
-  private setAppearance(appearance: TDashboardAppearance): void {
+    const themeChanged = theme !== this.themeValue;
     const current = this.appearanceValue;
-    if (
-      appearance.mode === current.mode &&
-      appearance.variant === current.variant &&
-      appearance.palette === current.palette
-    ) {
-      return;
+    const appearanceChanged =
+      appearance.mode !== current.mode ||
+      appearance.variant !== current.variant ||
+      appearance.palette !== current.palette;
+    this.themeValue = theme;
+    if (appearanceChanged) {
+      this.appearanceValue = appearance;
     }
-    this.appearanceValue = appearance;
-    this.emit(this.appearanceListeners);
+    if (themeChanged) {
+      this.emit(this.themeListeners);
+    }
+    if (appearanceChanged) {
+      this.emit(this.appearanceListeners);
+    }
   }
 
   private setStyle(style: TDashboardStyle): void {

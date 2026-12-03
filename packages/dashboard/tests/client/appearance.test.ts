@@ -77,6 +77,20 @@ describe("appearance", () => {
     expect(ctx.client.appearance.get().mode).toBe("light");
   });
 
+  it("has both values new when either store notifies", () => {
+    ctx = setupClient();
+    const seen: unknown[] = [];
+    ctx.client.theme.subscribe(() => seen.push(["theme", ctx?.client.appearance.get().variant]));
+    ctx.client.appearance.subscribe(() => seen.push(["appearance", ctx?.client.theme.get()]));
+
+    ctx.fromHost({ type: "dashboard:theme", theme: "dark", variant: "night", palette: "classic" });
+
+    expect(seen).toEqual([
+      ["theme", "night"],
+      ["appearance", "dark"],
+    ]);
+  });
+
   it("keeps the theme store on the mode alone", () => {
     ctx = setupClient();
     ctx.fromHost({ type: "dashboard:theme", theme: "dark", variant: "night", palette: "classic" });
