@@ -188,6 +188,29 @@ describe("color-scheme opt-in", () => {
     });
   });
 
+  it("reports the root's scheme again when the page comes back from the back-forward cache", () => {
+    start({ features: ["color-scheme"] });
+    send(dark);
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    vi.mocked(window.parent.postMessage).mockClear();
+
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+
+    expect(reports()).toEqual([{ method: "report-color-scheme", colorScheme: "dark" }]);
+  });
+
+  it("reports nothing again on a pageshow that is not a restore, or with no scheme from the SDK", () => {
+    start({ features: ["color-scheme"] });
+    send(dark);
+    vi.mocked(window.parent.postMessage).mockClear();
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false }));
+    expect(reports()).toEqual([]);
+
+    store.ready({ features: ["viewport"] });
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(reports()).toEqual([]);
+  });
+
   it("takes nothing back when the page leaves with no scheme from the SDK on its root", () => {
     start({ features: ["viewport"] });
     send(dark);

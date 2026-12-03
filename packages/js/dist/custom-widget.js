@@ -425,6 +425,11 @@
           this.bridge.send({ method: "report-color-scheme", colorScheme: null, pageID: PAGE_ID });
         }
       };
+      this.reportColorSchemeOnRestore = (event) => {
+        if (event.persisted && this.rootColorScheme !== null) {
+          this.bridge.send({ method: "report-color-scheme", colorScheme: this.rootColorScheme });
+        }
+      };
       this.strategy = options.realtimeStrategy ?? "merge";
       this.maxRecords = options.realtimeMaxRecords ?? 1e3;
       this.readyOptions = options.readyOptions ?? {};
@@ -494,6 +499,7 @@
         document.documentElement.style.colorScheme = "";
         this.rootColorScheme = null;
         window.removeEventListener("pagehide", this.retractColorScheme);
+        window.removeEventListener("pageshow", this.reportColorSchemeOnRestore);
       }
     }
     /**
@@ -507,6 +513,7 @@
       document.documentElement.style.colorScheme = appearance.mode;
       this.rootColorScheme = appearance.mode;
       window.addEventListener("pagehide", this.retractColorScheme);
+      window.addEventListener("pageshow", this.reportColorSchemeOnRestore);
       this.bridge.send({ method: "report-color-scheme", colorScheme: appearance.mode });
     }
     destroy() {
@@ -517,6 +524,7 @@
       this.colorSchemeOptIn = false;
       if (typeof window !== "undefined") {
         window.removeEventListener("pagehide", this.retractColorScheme);
+        window.removeEventListener("pageshow", this.reportColorSchemeOnRestore);
       }
     }
     sendData(records) {

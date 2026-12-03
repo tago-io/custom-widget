@@ -387,6 +387,7 @@ export class WidgetStore {
       document.documentElement.style.colorScheme = "";
       this.rootColorScheme = null;
       window.removeEventListener("pagehide", this.retractColorScheme);
+      window.removeEventListener("pageshow", this.reportColorSchemeOnRestore);
     }
   }
 
@@ -400,8 +401,9 @@ export class WidgetStore {
     if (!this.colorSchemeOptIn || !appearance || typeof document === "undefined") return;
     document.documentElement.style.colorScheme = appearance.mode;
     this.rootColorScheme = appearance.mode;
-    // The same listener is added once, however often this runs.
+    // The same listeners are added once, however often this runs.
     window.addEventListener("pagehide", this.retractColorScheme);
+    window.addEventListener("pageshow", this.reportColorSchemeOnRestore);
     this.bridge.send({ method: "report-color-scheme", colorScheme: appearance.mode });
   }
 
@@ -415,6 +417,16 @@ export class WidgetStore {
     }
   };
 
+  /**
+   * A page the browser restores from its back-forward cache took its scheme back as it left, and its root still has it,
+   * so it reports the scheme again.
+   */
+  private reportColorSchemeOnRestore = (event: PageTransitionEvent): void => {
+    if (event.persisted && this.rootColorScheme !== null) {
+      this.bridge.send({ method: "report-color-scheme", colorScheme: this.rootColorScheme });
+    }
+  };
+
   destroy(): void {
     this.unsubBridge?.();
     this.bridge.destroy();
@@ -424,6 +436,7 @@ export class WidgetStore {
     this.colorSchemeOptIn = false;
     if (typeof window !== "undefined") {
       window.removeEventListener("pagehide", this.retractColorScheme);
+      window.removeEventListener("pageshow", this.reportColorSchemeOnRestore);
     }
   }
 
