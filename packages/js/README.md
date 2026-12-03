@@ -443,7 +443,7 @@ window.TagoIO.ready({ features: ["color-scheme"] });
 
 With the opt-in, the iframe and your page's root element both follow the app's mode. The SDK sets `color-scheme` on the root for you when the first appearance arrives and on every change, then tells the host, which switches the iframe to match. Do not declare a color scheme yourself. `light-dark()`, system colors and form controls then follow the app. Keeping the root on the same scheme as the iframe also keeps a page that paints no background of its own transparent: if they disagree, Chrome and Safari paint an opaque backdrop behind the widget.
 
-`prefers-color-scheme` follows the app only in engines that pass the iframe's color scheme down, which today means Safari and the TagoRUN iOS app. In Chrome it follows the operating system, and so does the TagoRUN Android app, which runs TagoRUN in Android System WebView (Chromium). Firefox is untested. Read the mode from the SDK, and style with `light-dark()` or the mode value rather than `prefers-color-scheme` alone.
+With the opt-in, `prefers-color-scheme` inside the widget follows the app too, live switches included: Chrome and Safari pass the iframe's color scheme down to the page. Firefox and the TagoRUN Android app are untested, so prefer `light-dark()` or the mode from the SDK when the look must follow the app everywhere.
 
 ```css
 body {

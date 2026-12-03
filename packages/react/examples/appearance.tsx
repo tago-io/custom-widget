@@ -14,9 +14,9 @@
  * Render a default look for that case.
  *
  * The color-scheme opt-in makes the iframe and the page root follow the app's mode. The SDK
- * sets color-scheme on the root, so do not declare one. light-dark() and form controls follow
- * the app; prefers-color-scheme does only in Safari and the TagoRUN iOS app, so read the mode
- * from useAppearance instead.
+ * sets color-scheme on the root, so do not declare one. light-dark(), form controls and, in
+ * Chrome and Safari, prefers-color-scheme follow the app. Code that needs the mode reads it
+ * from useAppearance, as below.
  */
 
 import { TagoIOProvider, useAppearance } from "@tago-io/custom-widget-react";
