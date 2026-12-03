@@ -7,6 +7,8 @@
 
 import { WidgetStore, autoFillRecords } from "@tago-io/custom-widget-core";
 import type {
+  TAppearance,
+  TAppearancePalette,
   TBlueprintDevicesSyncData,
   TData,
   TDataRecord,
@@ -36,6 +38,7 @@ type TErrorCallback = (eventData: TEventData) => void;
 type TStartCallback = (widget: TWidget) => void;
 type TSendDataCallback = (data: TData | null, error?: TError) => void;
 type TUserInformationCallback = (userInformation: TUserInformation) => void;
+type TAppearanceCallback = (appearance: TAppearance) => void;
 type TSyncBlueprintDevicesCallback = (blueprintDevices: TBlueprintDevicesSyncData) => void;
 
 type TTagoIO = {
@@ -43,6 +46,7 @@ type TTagoIO = {
   onStart: (callback: TStartCallback) => void;
   onRealtime: (callback: TRealtimeCallback) => void;
   onSyncUserInformation: (callback: TUserInformationCallback) => void;
+  onSyncAppearance: (callback: TAppearanceCallback) => void;
   onSyncBlueprintDevices: (callback: TSyncBlueprintDevicesCallback) => void;
   sendData: (dataToSend: TDataRecord | TDataRecord[], callback?: TSendDataCallback) => Promise<TData> | undefined;
   deleteData: (dataToDelete: string | string[], callback?: TSendDataCallback) => Promise<TData> | undefined;
@@ -52,7 +56,7 @@ type TTagoIO = {
     callback?: TSendDataCallback
   ) => Promise<TData> | undefined;
   autoFill: boolean;
-  ready: (options: TReadyOptions) => void;
+  ready: (options?: TReadyOptions) => void;
   openLink: (url: string) => void;
   closeModal: () => void;
   runAnalysis: (scope?: unknown) => void;
@@ -78,7 +82,13 @@ let funcRealtime: TRealtimeCallback | null = null;
 let funcStart: TStartCallback | null = null;
 let funcError: TErrorCallback | null = null;
 let funcSyncUserInfo: TUserInformationCallback | null = null;
+let funcSyncAppearance: TAppearanceCallback | null = null;
 let funcSyncBlueprintDevices: TSyncBlueprintDevicesCallback | null = null;
+
+// The host re-sends the whole userInformation on a change, so each arrival is a new object.
+function isSameAppearance(a: TAppearance, b: TAppearance | undefined): boolean {
+  return a.mode === b?.mode && a.variant === b.variant && a.palette === b.palette;
+}
 
 let prevState: WidgetState = store.getSnapshot();
 
@@ -87,6 +97,11 @@ store.subscribe(() => {
 
   if (state.userInformation && state.userInformation !== prevState.userInformation && funcSyncUserInfo) {
     funcSyncUserInfo(state.userInformation);
+  }
+
+  const appearance = state.userInformation?.appearance;
+  if (appearance && !isSameAppearance(appearance, prevState.userInformation?.appearance) && funcSyncAppearance) {
+    funcSyncAppearance(appearance);
   }
 
   if (state.blueprintDevices && state.blueprintDevices !== prevState.blueprintDevices && funcSyncBlueprintDevices) {
@@ -109,8 +124,8 @@ store.subscribe(() => {
   prevState = state;
 });
 
-const onReady = (options: TReadyOptions) => {
-  store.getBridge().send({ loaded: true, ...options });
+const onReady = (options: TReadyOptions = {}) => {
+  store.ready(options);
 };
 
 const onStart = (callback: TStartCallback): void => {
@@ -127,6 +142,10 @@ const onError = (callback: TErrorCallback): void => {
 
 const onSyncUserInformation = (callback: TUserInformationCallback) => {
   funcSyncUserInfo = callback;
+};
+
+const onSyncAppearance = (callback: TAppearanceCallback) => {
+  funcSyncAppearance = callback;
 };
 
 const onSyncBlueprintDevices = (callback: TSyncBlueprintDevicesCallback) => {
@@ -242,6 +261,7 @@ window.TagoIO.onStart = onStart;
 window.TagoIO.onRealtime = onRealtime;
 window.TagoIO.onError = onError;
 window.TagoIO.onSyncUserInformation = onSyncUserInformation;
+window.TagoIO.onSyncAppearance = onSyncAppearance;
 window.TagoIO.onSyncBlueprintDevices = onSyncBlueprintDevices;
 window.TagoIO.sendData = sendData;
 window.TagoIO.editData = editData;
@@ -262,6 +282,7 @@ export {
   onError,
   onRealtime,
   onStart,
+  onSyncAppearance,
   onSyncBlueprintDevices,
   onSyncUserInformation,
   openLink,
@@ -271,6 +292,9 @@ export {
 };
 
 export type {
+  TAppearance,
+  TAppearanceCallback,
+  TAppearancePalette,
   TBlueprintDevicesSyncData,
   TData,
   TDataRecord,
