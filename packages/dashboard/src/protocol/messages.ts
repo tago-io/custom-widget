@@ -14,7 +14,7 @@ import type {
 type ErrorMeta = { op: string; requestID: string };
 
 export type TReadInbound =
-  | { kind: "theme"; theme: TDashboardTheme }
+  | { kind: "theme"; theme: TDashboardTheme; variant?: string; palette?: string }
   | { kind: "style"; style: TDashboardStyle }
   | { kind: "params"; params: TDashboardParams }
   | { kind: "response"; id: string; body: Record<string, unknown> };
@@ -51,7 +51,16 @@ export function readInboundMessage(data: unknown): TReadInbound | null {
   }
 
   if (data.type === "dashboard:theme") {
-    return data.theme === "dark" || data.theme === "light" ? { kind: "theme", theme: data.theme } : null;
+    if (data.theme !== "dark" && data.theme !== "light") {
+      return null;
+    }
+    // Older hosts send the theme alone, and anything but a string is dropped like in the params map.
+    return {
+      kind: "theme",
+      theme: data.theme,
+      variant: typeof data.variant === "string" ? data.variant : undefined,
+      palette: typeof data.palette === "string" ? data.palette : undefined,
+    };
   }
 
   if (data.type === "dashboard:style") {

@@ -76,6 +76,18 @@ describe("readInboundMessage", () => {
     expect(readInboundMessage(data)).toBeNull();
   });
 
+  it("reads the variant and palette next to the theme, strings only", () => {
+    expect(
+      readInboundMessage({ type: "dashboard:theme", theme: "dark", variant: "night", palette: "classic" })
+    ).toEqual({ kind: "theme", theme: "dark", variant: "night", palette: "classic" });
+    expect(readInboundMessage({ type: "dashboard:theme", theme: "dark", variant: 3, palette: null })).toEqual({
+      kind: "theme",
+      theme: "dark",
+      variant: undefined,
+      palette: undefined,
+    });
+  });
+
   it("rejects a theme that is not dark or light", () => {
     expect(readInboundMessage({ type: "dashboard:theme", theme: "Dark" })).toBeNull();
     expect(readInboundMessage({ type: "dashboard:theme", theme: "" })).toBeNull();
