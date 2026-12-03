@@ -441,7 +441,7 @@ By default the widget's iframe keeps `color-scheme: normal`, so a page that decl
 window.TagoIO.ready({ features: ["color-scheme"] });
 ```
 
-With the opt-in, the iframe and your page's root element both follow the app's mode. The SDK sets `color-scheme` on the root for you when the first appearance arrives and on every change, then tells the host, which switches the iframe to match. Do not declare a color scheme yourself. `light-dark()`, system colors and form controls then follow the app. Keeping the root on the same scheme as the iframe also keeps the page background transparent: if they disagree, Chrome and Safari paint an opaque backdrop behind the widget.
+With the opt-in, the iframe and your page's root element both follow the app's mode. The SDK sets `color-scheme` on the root for you when the first appearance arrives and on every change, then tells the host, which switches the iframe to match. Do not declare a color scheme yourself. `light-dark()`, system colors and form controls then follow the app. Keeping the root on the same scheme as the iframe also keeps a page that paints no background of its own transparent: if they disagree, Chrome and Safari paint an opaque backdrop behind the widget.
 
 `prefers-color-scheme` follows the app only in engines that pass the iframe's color scheme down, which today means Safari and the TagoRUN iOS app. In Chrome it follows the operating system, and so does the TagoRUN Android app, which runs TagoRUN in Android System WebView (Chromium). Firefox is untested. Read the mode from the SDK, and style with `light-dark()` or the mode value rather than `prefers-color-scheme` alone.
 
@@ -449,6 +449,22 @@ With the opt-in, the iframe and your page's root element both follow the app's m
 body {
   background: light-dark(#ffffff, #14161a);
   color: light-dark(#14161a, #f2f3f5);
+}
+```
+
+The optional stylesheet from [Installation](#installation) paints a white body and light form fields in both modes. If you load it and opt in, override those rules after it, so the page follows the app:
+
+```css
+body {
+  background-color: transparent;
+  color: CanvasText;
+}
+
+input,
+select,
+textarea {
+  background-color: Field;
+  color: FieldText;
 }
 ```
 

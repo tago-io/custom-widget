@@ -17,7 +17,8 @@
  *    same mode plus the host's variant and palette. In Admin the variant is one of its four;
  *    in a TagoRUN app it is "default" or the ID of a variant the builder named, so branch on
  *    the palette when you only need to know what the colors look like. A host that predates
- *    this feature reports "default" for both.
+ *    this feature reports "default" for both. Only the theme is on the shell URL, so the
+ *    variant and palette reach the page after it mounts, not on the first paint.
  */
 
 import { DashboardProvider, useDashboardAppearance, useDashboardTheme } from "@tago-io/custom-dashboard-react";
@@ -42,8 +43,8 @@ function ThemedShell() {
     document.documentElement.dataset.palette = palette;
   }, [theme, variant, palette]);
 
-  // This re-renders only when the theme really changes. The host re-sends the current theme
-  // on any <html> class mutation on its side, and the SDK filters those out.
+  // This re-renders only when the theme, variant or palette really changes. The host re-sends
+  // them on any change to its own <html>, and the SDK filters out the repeats.
   return (
     <div style={{ padding: 20, fontFamily: "system-ui, sans-serif" }}>
       <p>

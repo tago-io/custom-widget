@@ -8,7 +8,7 @@ Each file is a self-contained React component you can copy into your project.
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | [run-query.tsx](./run-query.tsx)         | List the saved TagoSQL queries, pick one, run it, render the result                                      |
 | [query-params.tsx](./query-params.tsx)   | Positional `$1` parameters, and letting stored defaults fill the rest                                    |
-| [theme.tsx](./theme.tsx)                 | Following the host's theme, variant and palette, including a correct first paint                         |
+| [theme.tsx](./theme.tsx)                 | Following the host's theme, variant and palette, with the theme right from the first paint               |
 | [link-params.tsx](./link-params.tsx)     | Scope a query to the `?device=` on the link, following URL changes                                       |
 | [setpoint-form.tsx](./setpoint-form.tsx) | Save a form through an Analysis Endpoint with `useCallEndpoint()` and show the field errors of its `422` |
 
