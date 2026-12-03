@@ -2,6 +2,7 @@ import { generateId } from "../bridge/generate-id.js";
 import { BRIDGE_DESTROYED, MessageBridge } from "../bridge/message-bridge.js";
 import type {
   InboundMessage,
+  OutboundMessage,
   RealtimeStrategy,
   StoreOptions,
   TData,
@@ -12,9 +13,12 @@ import type {
   TEndpointCallResult,
   TEndpointQueryValue,
   TError,
+  TAppearance,
+  TAppearancePalette,
   TReadyOptions,
   TRealtimeData,
   TResourceEditInput,
+  TUserInformation,
   WidgetState,
 } from "../types/index.js";
 import { appendStrategy, mergeStrategy, replaceStrategy } from "./realtime-strategies.js";
@@ -23,6 +27,7 @@ const INITIAL_STATE: WidgetState = {
   widget: null,
   realtimeData: [],
   userInformation: null,
+  appearance: null,
   blueprintDevices: null,
   errors: [],
   isReady: false,
@@ -194,6 +199,77 @@ function readEndpointResult<TBody>(reply: unknown): TEndpointCallResult<TBody> {
   throw endpointCallError("api_error", "The dashboard sent a malformed reply.");
 }
 
+const APPEARANCE_PALETTES: readonly TAppearancePalette[] = ["default", "high-contrast", "eye-comfort", "classic"];
+
+/**
+ * The host's appearance as the types promise it, or undefined without a light or dark mode. A palette from a newer
+ * host reads as "default", and so does a missing variant, as in the dashboard SDK.
+ */
+function readAppearance(value: unknown): TAppearance | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { mode, variant, palette } = value as Record<string, unknown>;
+  if (mode !== "light" && mode !== "dark") return undefined;
+  return {
+    mode,
+    variant: typeof variant === "string" ? variant : "default",
+    palette: APPEARANCE_PALETTES.find((known) => known === palette) ?? "default",
+  };
+}
+
+function isSameAppearance(a: TAppearance, b: TAppearance | null): boolean {
+  return a.mode === b?.mode && a.variant === b.variant && a.palette === b.palette;
+}
+
+/**
+ * Names this page to the host with an opted-in `loaded` and with the report that takes the scheme back. That report is
+ * sent as the page leaves, and browsers deliver it with no `source`, so this is how the host knows its iframe. It is made
+ * on first use: some server runtimes refuse random values while a module loads.
+ */
+let pageID: string | undefined;
+
+function getPageID(): string {
+  if (pageID === undefined) pageID = generateId();
+  return pageID;
+}
+
+/**
+ * The color-scheme the SDK wrote on the page's root, which the host mirrors on the iframe. The root belongs to the page,
+ * not to a store, so a store that replaces another, as a remounted provider does, finds what the last one left there.
+ */
+let writtenColorScheme: TAppearance["mode"] | null = null;
+
+/** The scheme the SDK wrote on the root while the root still has it, or null. */
+function rootColorScheme(): TAppearance["mode"] | null {
+  if (writtenColorScheme === null || typeof document === "undefined") return null;
+  return document.documentElement.style.colorScheme === writtenColorScheme ? writtenColorScheme : null;
+}
+
+function postToHost(message: OutboundMessage): void {
+  window.parent.postMessage(message, "*");
+}
+
+/**
+ * The page is leaving while the host mirrors its root's scheme. The host drops it, so the next page in this iframe,
+ * with or without the SDK, starts from `normal` instead of a scheme its root does not have. The root keeps the scheme
+ * after a store is destroyed, so this does not depend on any store.
+ */
+function retractColorScheme(): void {
+  if (rootColorScheme() !== null) {
+    postToHost({ method: "report-color-scheme", colorScheme: null, pageID: getPageID() });
+  }
+}
+
+/**
+ * A page the browser restores from its back-forward cache took its scheme back as it left, and its root still has it,
+ * so it reports the scheme again.
+ */
+function reportColorSchemeOnRestore(event: PageTransitionEvent): void {
+  const scheme = rootColorScheme();
+  if (event.persisted && scheme !== null) {
+    postToHost({ method: "report-color-scheme", colorScheme: scheme });
+  }
+}
+
 export class WidgetStore {
   private state: WidgetState = { ...INITIAL_STATE };
   private listeners = new Set<() => void>();
@@ -203,6 +279,7 @@ export class WidgetStore {
   private maxRecords: number;
   private readyOptions: TReadyOptions;
   private bridgeOptions: { allowedOrigins?: string[] };
+  private colorSchemeOptIn = false;
   private unsubBridge: (() => void) | null = null;
   /** Keys of the callEndpoint requests in flight, so a failure reply to one is known even without `method`. */
   private endpointCallKeys = new Set<string>();
@@ -224,7 +301,15 @@ export class WidgetStore {
     const partial: Partial<WidgetState> = {};
 
     if (data.userInformation) {
-      partial.userInformation = data.userInformation;
+      // The handshake carries the first appearance inside userInformation. Later ones arrive on their own, so the
+      // store keeps the appearance apart and userInformation stays the object the handshake sent.
+      const { appearance, ...userInformation } = data.userInformation as TUserInformation & { appearance?: unknown };
+      partial.userInformation = userInformation;
+      this.receiveAppearance(appearance, partial);
+    }
+
+    if (data.appearance !== undefined) {
+      this.receiveAppearance(data.appearance, partial);
     }
 
     if (data.blueprintDevices) {
@@ -325,7 +410,64 @@ export class WidgetStore {
       }
     }
 
-    this.bridge.send({ loaded: true, ...this.readyOptions });
+    this.ready(this.readyOptions);
+  }
+
+  /**
+   * Tells the host the widget is loaded. Opting into `"color-scheme"` also keeps the page root's color-scheme on the
+   * app's mode. While opted in, the SDK owns the root's inline color-scheme; a later `ready()` without the opt-in
+   * clears it.
+   */
+  ready(options: TReadyOptions = {}): void {
+    // A destroyed store posts nothing, so it must not take the root either: the host would never hear of the scheme.
+    // initialize() brings the store back.
+    if (this.bridge.isDestroyed) return;
+    // The host accepts the feature only from an array of strings, so anything else must not opt in here either.
+    const features: unknown = options.features;
+    this.colorSchemeOptIn =
+      Array.isArray(features) && features.every((f) => typeof f === "string") && features.includes("color-scheme");
+    // An opted-in `loaded` tells the host what the root shows now, so a repeated ready() keeps the iframe's scheme and
+    // a new page in the same iframe starts from none.
+    this.bridge.send({
+      loaded: true,
+      ...options,
+      ...(this.colorSchemeOptIn && { colorScheme: rootColorScheme(), pageID: getPageID() }),
+    });
+    if (this.colorSchemeOptIn) {
+      this.applyColorScheme(this.state.appearance);
+    } else if (rootColorScheme() !== null) {
+      document.documentElement.style.colorScheme = "";
+      writtenColorScheme = null;
+    }
+  }
+
+  /**
+   * Keeps an appearance the host sent, as the same object while its values stay the same, and puts its mode on the root
+   * when the widget opted in. One without a light or dark mode, such as none from an older host, changes nothing.
+   */
+  private receiveAppearance(value: unknown, partial: Partial<WidgetState>): void {
+    const appearance = readAppearance(value);
+    if (!appearance) return;
+    if (!isSameAppearance(appearance, this.state.appearance)) {
+      partial.appearance = appearance;
+    }
+    this.applyColorScheme(appearance);
+  }
+
+  /**
+   * Keeps the page root on the app's mode and tells the host, which then gives the iframe the same color-scheme. A root
+   * and an iframe on different schemes get an opaque canvas painted behind the page; the root changes first, so the
+   * canvas the browser may paint in between already has the new mode's color. Only the root's inline color-scheme is
+   * written.
+   */
+  private applyColorScheme(appearance: TAppearance | null): void {
+    if (!this.colorSchemeOptIn || !appearance || typeof document === "undefined") return;
+    document.documentElement.style.colorScheme = appearance.mode;
+    writtenColorScheme = appearance.mode;
+    // The same listeners are added once, however often this runs, and stay: each one checks the root first.
+    window.addEventListener("pagehide", retractColorScheme);
+    window.addEventListener("pageshow", reportColorSchemeOnRestore);
+    this.bridge.send({ method: "report-color-scheme", colorScheme: appearance.mode });
   }
 
   destroy(): void {
@@ -333,6 +475,9 @@ export class WidgetStore {
     this.bridge.destroy();
     this.listeners.clear();
     this.initialized = false;
+    // The root keeps the last scheme, which still matches the iframe, and the page still takes it back as it leaves.
+    // The next ready() decides the opt-in again.
+    this.colorSchemeOptIn = false;
   }
 
   sendData(records: TDataRecordInput | TDataRecordInput[]): Promise<TData> {

@@ -15,7 +15,7 @@ That writes uploadable copies to `examples/dist/`. Upload one via the dashboard'
 | `error-handling.html`  | One button per outcome, plus a live log of every message in both directions. Useful when something is not behaving.                                                                                                                                             |
 | `link-params.html`     | Read the link's querystring and scope a query to `?device=`, following URL changes without a reload.                                                                                                                                                            |
 | `setpoint-form.html`   | Save a form through an Analysis Endpoint and show the field errors of its `422`, from the docs.tago.io recipe [Validate a Custom Dashboard form](https://docs.tago.io/docs/tagoio/analysis/endpoints/recipes/validate-dashboard-form). Set `ANALYSIS_ID` first. |
-| `dev-host.html`        | A stand-in host so you can build without uploading. Open this one, not the shell.                                                                                                                                                                               |
+| `dev-host.html`        | A stand-in host so you can build without uploading. Open this one, not the shell. Pick a theme, variant and palette to try your shell against each.                                                                                                             |
 
 ## Developing without uploading
 

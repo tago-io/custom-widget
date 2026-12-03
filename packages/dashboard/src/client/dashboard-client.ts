@@ -19,7 +19,9 @@ import {
 } from "../protocol/params.js";
 import type {
   TCallOptions,
+  TDashboardAppearance,
   TDashboardClientOptions,
+  TDashboardPalette,
   TDashboardParams,
   TDashboardStyle,
   TDashboardTheme,
@@ -66,8 +68,16 @@ function shallowEqual<TValue>(
   return leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && left[key] === right[key]);
 }
 
+const PALETTES: readonly TDashboardPalette[] = ["default", "high-contrast", "eye-comfort", "classic"];
+
+// A palette from a newer host reads as the default rather than as a value the types do not promise.
+function toPalette(value: string | undefined): TDashboardPalette {
+  return PALETTES.find((palette) => palette === value) ?? "default";
+}
+
 export class DashboardClient {
   readonly theme: TReadableStore<TDashboardTheme>;
+  readonly appearance: TReadableStore<TDashboardAppearance>;
   readonly style: TReadableStore<TDashboardStyle>;
   readonly params: TReadableStore<TDashboardParams>;
   readonly sql: {
@@ -95,6 +105,7 @@ export class DashboardClient {
   private readonly pending = new PendingPool();
   private readonly inFlight = new Map<string, Promise<{ result: unknown; requestID: string }>>();
   private readonly themeListeners = new Set<() => void>();
+  private readonly appearanceListeners = new Set<() => void>();
   private readonly styleListeners = new Set<() => void>();
   private readonly paramsListeners = new Set<() => void>();
 
@@ -102,6 +113,7 @@ export class DashboardClient {
   // Calls made while the client is not running, each waiting one microtask for a start().
   private readonly parked = new Set<() => void>();
   private themeValue: TDashboardTheme;
+  private appearanceValue: TDashboardAppearance;
   // Per instance, not a shared module constant: `style.get()` hands this object to the author,
   // and a shared one would let a mutation in one shell reach every client in the document.
   private styleValue: TDashboardStyle = {};
@@ -120,6 +132,7 @@ export class DashboardClient {
     this.allowedOrigins = options.allowedOrigins ? new Set(options.allowedOrigins) : null;
     this.nextRequestID = options.generateRequestID ?? createRequestIdFactory();
     this.themeValue = getInitialTheme();
+    this.appearanceValue = { mode: this.themeValue, variant: "default", palette: "default" };
 
     this.theme = {
       get: () => this.themeValue,
@@ -127,6 +140,16 @@ export class DashboardClient {
         this.themeListeners.add(listener);
         return () => {
           this.themeListeners.delete(listener);
+        };
+      },
+    };
+
+    this.appearance = {
+      get: () => this.appearanceValue,
+      subscribe: (listener) => {
+        this.appearanceListeners.add(listener);
+        return () => {
+          this.appearanceListeners.delete(listener);
         };
       },
     };
@@ -299,7 +322,11 @@ export class DashboardClient {
         return;
       }
       if (message.kind === "theme") {
-        this.setTheme(message.theme);
+        this.setTheme(message.theme, {
+          mode: message.theme,
+          variant: message.variant ?? "default",
+          palette: toPalette(message.palette),
+        });
       } else if (message.kind === "style") {
         this.setStyle(message.style);
       } else {
@@ -337,13 +364,25 @@ export class DashboardClient {
     }
   }
 
-  private setTheme(theme: TDashboardTheme): void {
+  /** Both values change before either store tells its subscribers, so each subscriber reads the other's new value. */
+  private setTheme(theme: TDashboardTheme, appearance: TDashboardAppearance): void {
     // The host re-sends the current theme on any <html> class mutation, so most of these repeat.
-    if (theme === this.themeValue) {
-      return;
-    }
+    const themeChanged = theme !== this.themeValue;
+    const current = this.appearanceValue;
+    const appearanceChanged =
+      appearance.mode !== current.mode ||
+      appearance.variant !== current.variant ||
+      appearance.palette !== current.palette;
     this.themeValue = theme;
-    this.emit(this.themeListeners);
+    if (appearanceChanged) {
+      this.appearanceValue = appearance;
+    }
+    if (themeChanged) {
+      this.emit(this.themeListeners);
+    }
+    if (appearanceChanged) {
+      this.emit(this.appearanceListeners);
+    }
   }
 
   private setStyle(style: TDashboardStyle): void {

@@ -12,6 +12,7 @@ Each file is a self-contained React component you can copy into your project.
 | [edit-resource.tsx](./edit-resource.tsx)       | Edit resource rows driven by the `editable` columns    |
 | [read-widget-info.tsx](./read-widget-info.tsx) | Widget config, user info, and blueprint devices        |
 | [scan-code.tsx](./scan-code.tsx)               | Scan a QR code or barcode                              |
+| [appearance.tsx](./appearance.tsx)             | Follow the app's mode, variant and palette             |
 | [edit-delete-data.tsx](./edit-delete-data.tsx) | Edit and delete the data records a widget receives     |
 | [navigation.tsx](./navigation.tsx)             | Open a dashboard or web page, or close a widget modal  |
 | [run-analysis.tsx](./run-analysis.tsx)         | Run the widget's Analysis and show the data it writes  |

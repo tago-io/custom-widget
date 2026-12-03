@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Appearance</title>
+    <script type="text/javascript" src="https://admin.tago.io/dist/custom-widget.min.js"></script>
+    <style>
+      /* With features: ["color-scheme"], the iframe and the page root follow the app's mode,
+         and the SDK sets color-scheme on the root, so none is declared here. light-dark()
+         follows the app, and so does prefers-color-scheme in Chrome and Safari. */
+      body {
+        font-family: Arial, sans-serif;
+        padding: 20px;
+        background: light-dark(#ffffff, #14161a);
+        color: light-dark(#14161a, #f2f3f5);
+      }
+      .card {
+        padding: 16px;
+        border: 1px solid light-dark(#d4d6db, #3a3d45);
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Appearance</h1>
+    <div class="card">
+      <p><strong>Mode:</strong> <span id="mode">waiting for the host</span></p>
+      <p><strong>Variant:</strong> <span id="variant">-</span></p>
+      <p><strong>Palette:</strong> <span id="palette">-</span></p>
+    </div>
+
+    <script>
+      /**
+       * Appearance Example
+       * Shows the mode, variant and palette the app is using, and keeps them current.
+       *
+       * mode is "light" or "dark", already resolved: with System it is what the OS reports.
+       * In Admin, variant is one of Admin's four (default, high-contrast, eye-comfort,
+       * classic). In a TagoRUN app it is "default" or the ID of a variant the builder named,
+       * so do not match it against a fixed list. palette is the base palette the variant is
+       * built on, and is the safe value to branch on.
+       *
+       * A host that predates this feature never calls onSyncAppearance. The page then keeps
+       * the colors from the CSS above.
+       */
+      window.TagoIO.onSyncAppearance(function (appearance) {
+        document.getElementById("mode").textContent = appearance.mode;
+        document.getElementById("variant").textContent = appearance.variant;
+        document.getElementById("palette").textContent = appearance.palette;
+
+        // For colors you set in JS, such as a chart library, use the mode directly.
+        document.documentElement.dataset.mode = appearance.mode;
+        document.documentElement.dataset.palette = appearance.palette;
+      });
+
+      window.TagoIO.ready({ features: ["color-scheme"] });
+    </script>
+  </body>
+</html>

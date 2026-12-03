@@ -59,4 +59,4 @@ import {
 
 ### Types
 
-All types are exported: `TWidget`, `TDataRecord`, `TDataRecordInput`, `TRealtimeData`, `TResource`, `TResourceGroup`, `TResourceEditInput`, `TEndpointCallOptions`, `TEndpointCallResult`, `TEndpointCallError`, `TEndpointCallErrorCode`, `TEndpointMethod`, `TEndpointQueryValue`, `TUserInformation`, `WidgetState`, etc.
+All types are exported: `TWidget`, `TDataRecord`, `TDataRecordInput`, `TRealtimeData`, `TResource`, `TResourceGroup`, `TResourceEditInput`, `TEndpointCallOptions`, `TEndpointCallResult`, `TEndpointCallError`, `TEndpointCallErrorCode`, `TEndpointMethod`, `TEndpointQueryValue`, `TUserInformation`, `TAppearance`, `TAppearancePalette`, `TReadyOptions`, `WidgetState`, etc.

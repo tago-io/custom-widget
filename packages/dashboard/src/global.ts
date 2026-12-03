@@ -17,6 +17,7 @@ const TagoDashboard = {
     return client.isEmbedded;
   },
   theme: client.theme,
+  appearance: client.appearance,
   style: client.style,
   params: client.params,
   sql: client.sql,

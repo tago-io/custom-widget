@@ -1,7 +1,17 @@
 import type { TEndpointCallResult, TRealtimeData } from "@tago-io/custom-widget-core";
-import { beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 
-import { closeModal, editResourceData, onError, onRealtime, onStart, runAnalysis, sendData } from "./custom-widget";
+import {
+  closeModal,
+  editResourceData,
+  onError,
+  onRealtime,
+  onStart,
+  onSyncAppearance,
+  onSyncUserInformation,
+  runAnalysis,
+  sendData,
+} from "./custom-widget";
 
 const mockRandomUUID = vi.fn(() => "staticKey");
 
@@ -368,5 +378,191 @@ describe("onRealtime fires for an edit that only touches metadata", () => {
     simulateMessage({ realtime: dock({ label: "free" }) });
 
     expect(callback.mock.calls.length).toBe(afterFirst);
+  });
+});
+
+describe("onSyncAppearance", () => {
+  const userInformation = (appearance?: Record<string, string>) => ({
+    token: "tok",
+    language: "en",
+    runURL: null,
+    ...(appearance ? { appearance } : {}),
+  });
+  const light = { mode: "light", variant: "default", palette: "default" };
+
+  it("fires when the first appearance arrives", () => {
+    const callback = vi.fn();
+    onSyncAppearance(callback);
+
+    simulateMessage({ userInformation: userInformation(light) });
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(light);
+  });
+
+  it("fires on each change of mode, variant or palette", () => {
+    const callback = vi.fn();
+    onSyncAppearance(callback);
+
+    simulateMessage({ userInformation: userInformation({ ...light, mode: "dark" }) });
+    simulateMessage({ userInformation: userInformation({ mode: "dark", variant: "night", palette: "default" }) });
+    simulateMessage({ userInformation: userInformation({ mode: "dark", variant: "night", palette: "classic" }) });
+
+    expect(callback).toHaveBeenCalledTimes(3);
+    expect(callback).toHaveBeenLastCalledWith({ mode: "dark", variant: "night", palette: "classic" });
+  });
+
+  it("stays quiet when userInformation is re-sent with the same appearance", () => {
+    simulateMessage({ userInformation: userInformation(light) });
+    const callback = vi.fn();
+    onSyncAppearance(callback);
+
+    simulateMessage({ userInformation: userInformation({ ...light }) });
+    simulateMessage({ userInformation: { ...userInformation({ ...light }), language: "pt" } });
+
+    expect(callback).not.toHaveBeenCalled();
+  });
+
+  it("leaves the root color-scheme alone before the widget opts in", () => {
+    simulateMessage({ userInformation: userInformation({ ...light, mode: "dark" }) });
+    expect(document.documentElement.style.colorScheme).toBe("");
+  });
+
+  it("does not fire for a host that sends no appearance", () => {
+    const callback = vi.fn();
+    onSyncAppearance(callback);
+
+    simulateMessage({ userInformation: userInformation() });
+
+    expect(callback).not.toHaveBeenCalled();
+  });
+
+  it("fires for a later appearance message, and onSyncUserInformation does not", () => {
+    simulateMessage({ userInformation: userInformation(light) });
+    const callback = vi.fn();
+    const setup = vi.fn();
+    onSyncAppearance(callback);
+    onSyncUserInformation(setup);
+
+    simulateMessage({ appearance: { ...light, mode: "dark" } });
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith({ ...light, mode: "dark" });
+    expect(setup).not.toHaveBeenCalled();
+    onSyncUserInformation(() => {});
+  });
+
+  it("is exposed on window.TagoIO", () => {
+    expect(window.TagoIO.onSyncAppearance).toBe(onSyncAppearance);
+  });
+});
+
+describe("a callback that throws", () => {
+  afterEach(() => {
+    onSyncUserInformation(() => {});
+    onRealtime(mockOnRealtimeCallback);
+    vi.restoreAllMocks();
+  });
+
+  it("is logged, and the callbacks after it still run, once per change", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const setup = vi.fn(() => {
+      throw new Error("setup ran twice");
+    });
+    const realtime = vi.fn();
+    const appearance = vi.fn();
+    onSyncUserInformation(setup);
+    onRealtime(realtime);
+    onSyncAppearance(appearance);
+
+    simulateMessage({
+      userInformation: {
+        token: "t",
+        language: "en",
+        runURL: null,
+        appearance: { mode: "dark", variant: "a", palette: "default" },
+      },
+    });
+    simulateMessage({
+      realtime: [
+        {
+          data: { variable: ["v"], origin: "d", bucket: "b" },
+          result: [{ id: "after-throw", variable: "v", device: "d", bucket: "b", time: "t", value: 1 }],
+        },
+      ],
+    });
+
+    expect(setup).toHaveBeenCalledTimes(1);
+    expect(appearance).toHaveBeenCalledTimes(1);
+    expect(realtime).toHaveBeenCalledTimes(1);
+    expect(consoleError).toHaveBeenCalledWith("[TagoIO Widget] A callback threw an error:", expect.any(Error));
+  });
+});
+
+describe("ready", () => {
+  const originalPostMessage = window.parent.postMessage;
+
+  afterEach(() => {
+    window.parent.postMessage = originalPostMessage;
+  });
+
+  it("posts a bare loaded message when called with no argument", () => {
+    const postMessage = vi.fn();
+    window.parent.postMessage = postMessage;
+
+    window.TagoIO.ready();
+
+    expect(postMessage).toHaveBeenCalledWith({ loaded: true }, "*");
+  });
+
+  it("posts a bare loaded message for null, as it always has", () => {
+    const postMessage = vi.fn();
+    window.parent.postMessage = postMessage;
+
+    window.TagoIO.ready(null);
+
+    expect(postMessage).toHaveBeenCalledWith({ loaded: true }, "*");
+  });
+
+  it("sends the requested features in the loaded message", () => {
+    const postMessage = vi.fn();
+    window.parent.postMessage = postMessage;
+
+    window.TagoIO.ready({ features: ["color-scheme"] });
+
+    // An opted-in handshake also says which scheme the root shows: none yet.
+    expect(postMessage).toHaveBeenCalledWith(
+      { loaded: true, features: ["color-scheme"], colorScheme: null, pageID: expect.any(String) },
+      "*"
+    );
+  });
+});
+
+describe("ready with the color-scheme feature", () => {
+  const originalPostMessage = window.parent.postMessage;
+
+  afterEach(() => {
+    window.parent.postMessage = originalPostMessage;
+  });
+
+  it("keeps the root color-scheme on the app's mode", () => {
+    window.parent.postMessage = vi.fn();
+    const info = (mode: string) => ({
+      token: "t",
+      language: "en",
+      runURL: null,
+      appearance: { mode, variant: "default", palette: "default" },
+    });
+
+    window.TagoIO.ready({ features: ["color-scheme"] });
+    simulateMessage({ userInformation: info("dark") });
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+
+    simulateMessage({ userInformation: info("light") });
+    expect(document.documentElement.style.colorScheme).toBe("light");
+
+    // An older host sends no appearance, so the last value stays.
+    simulateMessage({ userInformation: { token: "t", language: "en", runURL: null } });
+    expect(document.documentElement.style.colorScheme).toBe("light");
   });
 });

@@ -7,7 +7,8 @@ export type TMethod =
   | "close-modal"
   | "run-analysis"
   | "refresh-resources"
-  | "call-endpoint";
+  | "call-endpoint"
+  | "report-color-scheme";
 
 /** GeoJSON Point location format. */
 export type TLocationGeoJSON = {
@@ -42,6 +43,19 @@ export type TUserPreferences = {
   date_format?: string;
   time_format?: string;
   decimal_separator?: string;
+};
+
+/** The Admin base palette behind the picked variant. */
+export type TAppearancePalette = "default" | "high-contrast" | "eye-comfort" | "classic";
+
+/**
+ * How the host app looks right now. `variant` is the identity of the picked variant, which is
+ * not shared between Admin and TagoRUN; `palette` is the Admin base palette it is built on.
+ */
+export type TAppearance = {
+  mode: "light" | "dark";
+  variant: string;
+  palette: TAppearancePalette;
 };
 
 export type TUserInformation = {
@@ -138,6 +152,8 @@ export type TData = {
 };
 
 export type TReadyOptions = {
+  /** Host features to opt into. `"color-scheme"` makes the host set the iframe's `color-scheme` to the app's mode. */
+  features?: ReadonlyArray<"viewport" | "color-scheme" | (string & {})>;
   header?: {
     absolute?: boolean;
     color?: string;
@@ -342,6 +358,11 @@ export type TEventData = {
   key?: string;
   message?: string;
   userInformation?: TUserInformation;
+  /**
+   * The app's appearance after it changes. The handshake carries the first one inside `userInformation`, which the
+   * host sends only then, so a widget's user-information callback does not run again on a theme switch.
+   */
+  appearance?: unknown;
   blueprintDevices?: TBlueprintDevicesSyncData;
   result?: TDataRecord[] | TResultData[];
   /**
@@ -365,12 +386,24 @@ export type TMessage = {
   scope?: unknown;
   /** The request of an operation that takes one, such as call-endpoint. */
   payload?: unknown;
+  /**
+   * With an opted-in `loaded` and with report-color-scheme: the color-scheme the SDK set on the page's root, or null
+   * when it has set none, or, in a report, when the page is leaving.
+   */
+  colorScheme?: TAppearance["mode"] | null;
+  /** With an opted-in `loaded` and the report that takes the scheme back as the page leaves: names this page. */
+  pageID?: string;
 };
 
 export type WidgetState = {
   widget: TWidget | null;
   realtimeData: TRealtimeData[];
   userInformation: TUserInformation | null;
+  /**
+   * The app's mode, variant and palette, from the handshake and each later change. null until the host sends one;
+   * older hosts never do. A message without one keeps the last.
+   */
+  appearance: TAppearance | null;
   blueprintDevices: TBlueprintDevicesSyncData | null;
   errors: TError[];
   isReady: boolean;

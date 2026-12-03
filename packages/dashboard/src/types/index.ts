@@ -1,5 +1,15 @@
 export type TDashboardTheme = "dark" | "light";
 
+/** The Admin base palette behind the picked variant. */
+export type TDashboardPalette = "default" | "high-contrast" | "eye-comfort" | "classic";
+
+/** Mode, variant and palette of the host. `variant` and `palette` stay `"default"` until the host sends them. */
+export type TDashboardAppearance = {
+  mode: TDashboardTheme;
+  variant: string;
+  palette: TDashboardPalette;
+};
+
 /** Mirrors the host bridge's own error codes. */
 export type THostErrorCode =
   | "not_found"
@@ -148,7 +158,7 @@ export type TDashboardClientOptions = {
 };
 
 export type TInboundMessage =
-  | { type: "dashboard:theme"; theme: TDashboardTheme }
+  | { type: "dashboard:theme"; theme: TDashboardTheme; variant?: string; palette?: string }
   | { type: "dashboard:style"; style: TDashboardStyle }
   | { type: "dashboard:params"; params: TDashboardParams }
   | { type: "dashboard:response"; id: string; ok: true; result: unknown }

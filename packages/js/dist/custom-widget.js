@@ -241,6 +241,7 @@
     widget: null,
     realtimeData: [],
     userInformation: null,
+    appearance: null,
     blueprintDevices: null,
     errors: [],
     isReady: false,
@@ -348,17 +349,61 @@
     }
     throw endpointCallError("api_error", "The dashboard sent a malformed reply.");
   }
+  var APPEARANCE_PALETTES = ["default", "high-contrast", "eye-comfort", "classic"];
+  function readAppearance(value) {
+    if (typeof value !== "object" || value === null) return void 0;
+    const { mode, variant, palette } = value;
+    if (mode !== "light" && mode !== "dark") return void 0;
+    return {
+      mode,
+      variant: typeof variant === "string" ? variant : "default",
+      palette: APPEARANCE_PALETTES.find((known) => known === palette) ?? "default"
+    };
+  }
+  function isSameAppearance(a, b) {
+    return a.mode === b?.mode && a.variant === b.variant && a.palette === b.palette;
+  }
+  var pageID;
+  function getPageID() {
+    if (pageID === void 0) pageID = generateId();
+    return pageID;
+  }
+  var writtenColorScheme = null;
+  function rootColorScheme() {
+    if (writtenColorScheme === null || typeof document === "undefined") return null;
+    return document.documentElement.style.colorScheme === writtenColorScheme ? writtenColorScheme : null;
+  }
+  function postToHost(message) {
+    window.parent.postMessage(message, "*");
+  }
+  function retractColorScheme() {
+    if (rootColorScheme() !== null) {
+      postToHost({ method: "report-color-scheme", colorScheme: null, pageID: getPageID() });
+    }
+  }
+  function reportColorSchemeOnRestore(event) {
+    const scheme = rootColorScheme();
+    if (event.persisted && scheme !== null) {
+      postToHost({ method: "report-color-scheme", colorScheme: scheme });
+    }
+  }
   var WidgetStore = class {
     constructor(options = {}) {
       this.state = { ...INITIAL_STATE };
       this.listeners = /* @__PURE__ */ new Set();
       this.initialized = false;
+      this.colorSchemeOptIn = false;
       this.unsubBridge = null;
       this.endpointCallKeys = /* @__PURE__ */ new Set();
       this.handleInbound = (data) => {
         const partial = {};
         if (data.userInformation) {
-          partial.userInformation = data.userInformation;
+          const { appearance, ...userInformation } = data.userInformation;
+          partial.userInformation = userInformation;
+          this.receiveAppearance(appearance, partial);
+        }
+        if (data.appearance !== void 0) {
+          this.receiveAppearance(data.appearance, partial);
         }
         if (data.blueprintDevices) {
           partial.blueprintDevices = data.blueprintDevices;
@@ -446,13 +491,61 @@
           this.unsubBridge = this.bridge.onMessage(this.handleInbound);
         }
       }
-      this.bridge.send({ loaded: true, ...this.readyOptions });
+      this.ready(this.readyOptions);
+    }
+    /**
+     * Tells the host the widget is loaded. Opting into `"color-scheme"` also keeps the page root's color-scheme on the
+     * app's mode. While opted in, the SDK owns the root's inline color-scheme; a later `ready()` without the opt-in
+     * clears it.
+     */
+    ready(options = {}) {
+      if (this.bridge.isDestroyed) return;
+      const features = options.features;
+      this.colorSchemeOptIn = Array.isArray(features) && features.every((f) => typeof f === "string") && features.includes("color-scheme");
+      this.bridge.send({
+        loaded: true,
+        ...options,
+        ...this.colorSchemeOptIn && { colorScheme: rootColorScheme(), pageID: getPageID() }
+      });
+      if (this.colorSchemeOptIn) {
+        this.applyColorScheme(this.state.appearance);
+      } else if (rootColorScheme() !== null) {
+        document.documentElement.style.colorScheme = "";
+        writtenColorScheme = null;
+      }
+    }
+    /**
+     * Keeps an appearance the host sent, as the same object while its values stay the same, and puts its mode on the root
+     * when the widget opted in. One without a light or dark mode, such as none from an older host, changes nothing.
+     */
+    receiveAppearance(value, partial) {
+      const appearance = readAppearance(value);
+      if (!appearance) return;
+      if (!isSameAppearance(appearance, this.state.appearance)) {
+        partial.appearance = appearance;
+      }
+      this.applyColorScheme(appearance);
+    }
+    /**
+     * Keeps the page root on the app's mode and tells the host, which then gives the iframe the same color-scheme. A root
+     * and an iframe on different schemes get an opaque canvas painted behind the page; the root changes first, so the
+     * canvas the browser may paint in between already has the new mode's color. Only the root's inline color-scheme is
+     * written.
+     */
+    applyColorScheme(appearance) {
+      if (!this.colorSchemeOptIn || !appearance || typeof document === "undefined") return;
+      document.documentElement.style.colorScheme = appearance.mode;
+      writtenColorScheme = appearance.mode;
+      window.addEventListener("pagehide", retractColorScheme);
+      window.addEventListener("pageshow", reportColorSchemeOnRestore);
+      this.bridge.send({ method: "report-color-scheme", colorScheme: appearance.mode });
     }
     destroy() {
       this.unsubBridge?.();
       this.bridge.destroy();
       this.listeners.clear();
       this.initialized = false;
+      this.colorSchemeOptIn = false;
     }
     sendData(records) {
       const vars = Array.isArray(records) ? records : [records];
@@ -584,30 +677,43 @@
   var funcStart = null;
   var funcError = null;
   var funcSyncUserInfo = null;
+  var funcSyncAppearance = null;
   var funcSyncBlueprintDevices = null;
+  function runCallback(callback, value) {
+    if (!callback) return;
+    try {
+      callback(value);
+    } catch (error) {
+      console.error("[TagoIO Widget] A callback threw an error:", error);
+    }
+  }
   var prevState = store.getSnapshot();
   store.subscribe(() => {
     const state = store.getSnapshot();
-    if (state.userInformation && state.userInformation !== prevState.userInformation && funcSyncUserInfo) {
-      funcSyncUserInfo(state.userInformation);
-    }
-    if (state.blueprintDevices && state.blueprintDevices !== prevState.blueprintDevices && funcSyncBlueprintDevices) {
-      funcSyncBlueprintDevices(state.blueprintDevices);
-    }
-    if (state.widget && state.widget !== prevState.widget && funcStart) {
-      funcStart(state.widget);
-    }
-    if (state.realtimeData !== prevState.realtimeData && state.realtimeData.length > 0 && funcRealtime) {
-      funcRealtime(state.realtimeData);
-    }
-    if (state.errors.length > prevState.errors.length && funcError) {
-      const newError = state.errors[state.errors.length - 1];
-      funcError(newError);
-    }
+    const prev = prevState;
     prevState = state;
+    if (state.userInformation && state.userInformation !== prev.userInformation) {
+      runCallback(funcSyncUserInfo, state.userInformation);
+    }
+    if (state.appearance && state.appearance !== prev.appearance) {
+      runCallback(funcSyncAppearance, state.appearance);
+    }
+    if (state.blueprintDevices && state.blueprintDevices !== prev.blueprintDevices) {
+      runCallback(funcSyncBlueprintDevices, state.blueprintDevices);
+    }
+    if (state.widget && state.widget !== prev.widget) {
+      runCallback(funcStart, state.widget);
+    }
+    if (state.realtimeData !== prev.realtimeData && state.realtimeData.length > 0) {
+      runCallback(funcRealtime, state.realtimeData);
+    }
+    if (state.errors.length > prev.errors.length) {
+      const newError = state.errors[state.errors.length - 1];
+      runCallback(funcError, newError);
+    }
   });
   var onReady = (options) => {
-    store.getBridge().send({ loaded: true, ...options });
+    store.ready(options ?? {});
   };
   var onStart = (callback) => {
     funcStart = callback;
@@ -620,6 +726,9 @@
   };
   var onSyncUserInformation = (callback) => {
     funcSyncUserInfo = callback;
+  };
+  var onSyncAppearance = (callback) => {
+    funcSyncAppearance = callback;
   };
   var onSyncBlueprintDevices = (callback) => {
     funcSyncBlueprintDevices = callback;
@@ -704,6 +813,7 @@
   window.TagoIO.onRealtime = onRealtime;
   window.TagoIO.onError = onError;
   window.TagoIO.onSyncUserInformation = onSyncUserInformation;
+  window.TagoIO.onSyncAppearance = onSyncAppearance;
   window.TagoIO.onSyncBlueprintDevices = onSyncBlueprintDevices;
   window.TagoIO.sendData = sendData;
   window.TagoIO.editData = editData;

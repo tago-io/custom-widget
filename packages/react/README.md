@@ -70,15 +70,15 @@ Plan for the following:
 
 ### Receiving Data
 
-| Hook                        | Description                                                                                                                                               |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useWidget()`               | `{ widget, isLoading, variables, dashboardId, widgetId, label }`. `isLoading` stays `true` until the widget settings arrive                               |
-| `useRealtimeData(options?)` | `{ data, records, eventCount, lastUpdatedAt, clear }`: the realtime blocks and their records, with an optional `selector`                                 |
-| `useResourceData()`         | `{ resources, getByType, refresh, eventCount, lastUpdatedAt }`: platform resources (device list, users, entities)                                         |
-| `useUserInformation()`      | `{ userInformation, token, language, runURL, customPreferences, preferences }`, empty until it arrives after the widget settings                          |
-| `useBlueprintDevices()`     | `{ blueprintDevices, selected, settings }`, filled when the dashboard sends blueprint device data. Read the selected devices from `useWidget().variables` |
-| `useWidgetErrors()`         | `{ lastError, errors, clearErrors }`: the failures the dashboard reports ([Widget errors](#widget-errors))                                                |
-| `useWidgetData()`           | Convenience: combines widget + realtime + errors                                                                                                          |
+| Hook                        | Description                                                                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useWidget()`               | `{ widget, isLoading, variables, dashboardId, widgetId, label }`. `isLoading` stays `true` until the widget settings arrive                                                            |
+| `useRealtimeData(options?)` | `{ data, records, eventCount, lastUpdatedAt, clear }`: the realtime blocks and their records, with an optional `selector`                                                              |
+| `useResourceData()`         | `{ resources, getByType, refresh, eventCount, lastUpdatedAt }`: platform resources (device list, users, entities)                                                                      |
+| `useUserInformation()`      | `{ userInformation, token, language, runURL, customPreferences, preferences, appearance }`, empty until it arrives after the widget settings; a theme switch changes only `appearance` |
+| `useBlueprintDevices()`     | `{ blueprintDevices, selected, settings }`, filled when the dashboard sends blueprint device data. Read the selected devices from `useWidget().variables`                              |
+| `useWidgetErrors()`         | `{ lastError, errors, clearErrors }`: the failures the dashboard reports ([Widget errors](#widget-errors))                                                                             |
+| `useWidgetData()`           | Convenience: combines widget + realtime + errors                                                                                                                                       |
 
 ### Filtering realtime data
 
@@ -421,6 +421,56 @@ Plan for the following:
 - **Dashboards without the operation reject with `unsupported`.** With the widget settings, the dashboard lists the request operations it answers that older dashboards do not, today only `"call-endpoint"`. On one without Endpoint calls for widgets, such as a TagoDeploy instance on an earlier Admin build, `callEndpoint` rejects at once and sends nothing.
 - **No custom headers, and redirects are refused.** The dashboard sends the viewer's token and, for a JSON body, `Content-Type: application/json`, and nothing else. An Endpoint that answers with a redirect still ran, but the call rejects with `api_error` and the redirect is not followed. To send the viewer elsewhere, return the URL in JSON and pass it to `openLink` from `useNavigation()`.
 
+### Appearance
+
+`useAppearance()` returns the app's mode, variant and palette, and re-renders only when one of them changes:
+
+```tsx
+import { useAppearance } from "@tago-io/custom-widget-react";
+
+function Card() {
+  const appearance = useAppearance();
+  // null until the host sends it. An older host never does.
+  const dark = appearance?.mode === "dark";
+  return <div className={dark ? "card card-dark" : "card"}>...</div>;
+}
+```
+
+`useUserInformation()` also returns it as `appearance`. A theme switch changes only that field: `userInformation` stays the same object, so an effect that depends on it does not run again.
+
+`appearance` is `{ mode, variant, palette }`:
+
+| Field     | Type                                                         | Meaning                                                                                        |
+| --------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `mode`    | `"light" \| "dark"`                                          | The mode the app shows. With System, it is what the OS resolves to, never `"system"`           |
+| `variant` | `string`                                                     | The variant the viewer or builder picked. See below                                            |
+| `palette` | `"default" \| "high-contrast" \| "eye-comfort" \| "classic"` | The base palette the variant is built on. One this SDK version does not know reads `"default"` |
+
+The host sends it when the widget starts and on every change, with no reload. A host that predates this feature sends nothing, so the hook stays `null`: render a default look for that case.
+
+### Variants are different in TagoRUN and Admin
+
+`variant` and `palette` do not mean the same thing everywhere:
+
+- In Admin, `variant` is one of Admin's four variants: `default`, `high-contrast`, `eye-comfort` or `classic`.
+- In a TagoRUN app, `variant` is `default` or the ID of a variant the builder named. Do not match it against a fixed list.
+- `palette` is the shared vocabulary: the base palette (`default`, `high-contrast`, `eye-comfort` or `classic`) that the variant is built on. Branch on `palette` when you only need to know what the colors look like.
+- Embedded dashboards (Embed) always report `light`, `default` and `default`.
+
+### Following the app's color scheme in CSS
+
+By default the widget's iframe keeps `color-scheme: normal`, so a page that declares no color scheme keeps a transparent background in dark mode. To have the iframe follow the app, opt in through the provider:
+
+```tsx
+<TagoIOProvider readyOptions={{ features: ["color-scheme"] }}>
+  <App />
+</TagoIOProvider>
+```
+
+With the opt-in, the iframe and your page's root element both follow the app's mode. The SDK sets `color-scheme` on the root for you when the first appearance arrives and on every change, then tells the host, which switches the iframe to match. Do not declare a color scheme yourself. `light-dark()`, system colors and form controls then follow the app. Keeping the root on the same scheme as the iframe also keeps a page that paints no background of its own transparent: if they disagree, Chrome and Safari paint an opaque backdrop behind the widget.
+
+With the opt-in, `prefers-color-scheme` inside the widget follows the app too, live switches included: Chrome and Safari pass the iframe's color scheme down to the page. Firefox and the TagoRUN Android app are untested, so prefer `light-dark()` or the mode from `useAppearance()` when the look must follow the app everywhere.
+
 ### i18n
 
 `useDictionary(options?)` returns `{ t, tSync, dictionary, isLoading, language, error }`. It translates through the class passed as the provider's `dictionary` prop, and returns the original text when there is no dictionary to ask:
@@ -572,6 +622,7 @@ The [`examples/`](./examples/) folder has ready-to-use `.tsx` files you can copy
 - **[run-analysis.tsx](./examples/run-analysis.tsx)**: Run the widget's Analysis and show the data it writes
 - **[format-data.tsx](./examples/format-data.tsx)**: Format the latest readings in the viewer's language
 - **[call-endpoint.tsx](./examples/call-endpoint.tsx)**: Save a setpoint through an Analysis Endpoint
+- **[appearance.tsx](./examples/appearance.tsx)**: Follow the app's mode, variant and palette
 
 ## Re-exports
 

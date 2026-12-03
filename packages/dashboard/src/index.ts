@@ -5,8 +5,10 @@ export { isValidQueryId, QUERY_ID_PATTERN, serializeQueryParams } from "./protoc
 
 export type {
   TCallOptions,
+  TDashboardAppearance,
   TDashboardClientOptions,
   TDashboardErrorCode,
+  TDashboardPalette,
   TDashboardParams,
   TDashboardStyle,
   TDashboardTheme,
