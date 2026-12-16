@@ -52,8 +52,8 @@ export type TDashboardViewerTag = Readonly<{ key: string; value: string }>;
  * server still checks every query and Endpoint call against the viewer's session, whatever the page shows.
  *
  * - `account`: Admin, signed in as the account. An account has no tags, so `tags` is `[]`.
- * - `run_user`: TagoRUN, signed in as a Run user. `tags` is `null` when the host cannot read them, which is the case
- *   in TagoRUN today; treat `null` as unknown, not as "no tags".
+ * - `run_user`: TagoRUN, signed in as a Run user. `tags` is `null` when the host cannot read them, as in TagoRUN;
+ *   treat `null` as unknown, not as "no tags".
  * - `anonymous`: TagoRUN through a public link. Nothing else is known.
  *
  * `timezone` is an IANA zone such as `"America/Sao_Paulo"`, ready for `Intl.DateTimeFormat`'s `timeZone`.

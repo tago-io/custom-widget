@@ -39,7 +39,7 @@ So future changes have something to point at:
 
 ### What you must never do
 
-`error.message` is API text forwarded verbatim, and column names, row keys, and query names all come from the database or from whoever wrote the query. Link parameters (`params`) come from whoever wrote the link. An Endpoint's `body` and `headers` come from whoever wrote the Analysis. **Never** put any of it through `innerHTML`, `eval`, or `new Function`. Render with text nodes. Every example here does.
+`error.message` is API text forwarded verbatim, and column names, row keys, and query names all come from the database or from whoever wrote the query. Link parameters (`params`) come from whoever wrote the link. A viewer's name and tags (`viewer`) come from whoever edited that account or Run user. An Endpoint's `body` and `headers` come from whoever wrote the Analysis. **Never** put any of it through `innerHTML`, `eval`, or `new Function`. Render with text nodes. Every example here does.
 
 A link parameter rendered as HTML is reflected XSS: anyone can send a viewer `?device=<img src=x onerror=...>`, and that script runs with the viewer's session on the shell's origin.
 
@@ -225,6 +225,52 @@ TagoDashboard.params.subscribe(render);
 - **Keep values plain.** Admin and TagoRUN parse the URL differently before forwarding it, so `null`, JSON, quoted strings and bracket keys (`?f[a]=b`) do not come through the same in both. Neither do repeated keys: `?site=a&site=b` gives `{ site: "b" }` in Admin and no `site` at all in TagoRUN. Ids, numbers, words and ISO dates come through the same.
 
 A querystring is user input. Anyone can edit the link, so treat a value as a request, never as proof of access: the query still runs with the viewer's permissions, and its result is what to trust. Render it as text, never as HTML (see [What you must never do](#what-you-must-never-do)).
+
+### Viewer
+
+```ts
+viewer.get(): TDashboardViewer | null
+viewer.subscribe(listener): () => void
+```
+
+The host tells the shell who is looking at it, so a page can greet the viewer, show times in their timezone, and pick the screen that fits them:
+
+| `type`        | Who                                  | Fields                                                 |
+| ------------- | ------------------------------------ | ------------------------------------------------------ |
+| `"account"`   | The account signed in to Admin       | `id`, `name`, `timezone`, and `tags`, always `[]`      |
+| `"run_user"`  | A Run user signed in to TagoRUN      | `id`, `name`, `timezone`, and `tags`, a list or `null` |
+| `"anonymous"` | Anyone opening a TagoRUN public link | none                                                   |
+
+```js
+function canEditRules(viewer) {
+  if (!viewer) return false;
+  if (viewer.type === "account") return true;
+  // A key can repeat, so look for the pair.
+  return viewer.type === "run_user" && (viewer.tags ?? []).some((tag) => tag.key === "role" && tag.value === "admin");
+}
+
+function render() {
+  const viewer = TagoDashboard.viewer.get();
+  editButton.hidden = !canEditRules(viewer);
+  if (viewer && viewer.type !== "anonymous") {
+    greeting.textContent = `Hello, ${viewer.name}`;
+    clock.textContent = new Intl.DateTimeFormat(undefined, { timeStyle: "short", timeZone: viewer.timezone }).format();
+  }
+}
+
+render();
+TagoDashboard.viewer.subscribe(render);
+```
+
+- **It starts as `null`.** The host sends the viewer after the handshake. A host that does not report the viewer never sends one, so `null` means unknown: show nothing privileged until a viewer arrives.
+- **It follows the session.** The host sends it again on every handshake and whenever its copy of the viewer changes, such as a Run user renamed while the page is open. Subscribers fire only on a real change, and the value is kept across `stop()` and `start()`.
+- **`tags` can be `null`.** TagoRUN does not report a Run user's tags, so there `tags` is `null`, which means unknown, not "no tags". A page that keys a screen on a tag shows its fallback screen in TagoRUN.
+- **Tags are a list.** A Run user can carry the same key more than once, so `tags` is `{ key, value }[]`, not a map. Look for the pair you need.
+- **`timezone` is an IANA zone**, such as `"America/Sao_Paulo"`, ready for `Intl.DateTimeFormat`. A Run user whose timezone follows the system gets the zone of the browser showing TagoRUN.
+- **An anonymous viewer carries nothing else.** A public link opened with an anonymous token has no id, name, timezone, or tags; format times in the browser's zone.
+- **It is read-only.** The viewer and its tags are frozen, only the host window can change them, and a malformed message is ignored and keeps the last viewer.
+
+The viewer picks a screen and grants nothing. The page runs in the viewer's browser, so anyone can call from the console every query and Endpoint their session allows, whatever the page hides. Have the server refuse a hidden action too, for example by leaving a Run user without **Call Endpoint** on the Analysis behind a form. A name and tag values come from whoever edited that account or Run user, so render them as text (see [What you must never do](#what-you-must-never-do)). [`examples/viewer.html`](./examples/viewer.html) is the whole screen.
 
 ### Lifecycle
 
