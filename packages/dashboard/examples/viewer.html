@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Viewer</title>
+
+    <script>
+      document.documentElement.dataset.theme =
+        new URLSearchParams(location.search).get("theme") === "dark" ? "dark" : "light";
+    </script>
+
+    <style>
+      :root {
+        --bg: #ffffff;
+        --fg: #111114;
+        --muted: #6b6b76;
+        --line: #e4e4e7;
+      }
+      :root[data-theme="dark"] {
+        --bg: #0b0b0c;
+        --fg: #f4f4f5;
+        --muted: #8b8b95;
+        --line: #27272a;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-bottom: 16px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      button {
+        font: inherit;
+        padding: 6px 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      The host tells the page who is looking: the account in Admin, the Run user in TagoRUN, or an
+      anonymous viewer on a public link. This page greets the viewer, shows the time in their
+      timezone, and offers "Edit alert rules" only to the account and to Run users tagged
+      role=admin.
+
+      This only picks a screen. The server still checks every query and Endpoint call against the
+      viewer's session, so the save behind that button must be refused for anyone else too.
+    -->
+    <h2 id="greeting">Viewer</h2>
+    <p id="status" class="muted">Waiting for the dashboard host.</p>
+    <p id="clock"></p>
+    <table>
+      <tbody id="details"></tbody>
+    </table>
+    <p><button id="edit" hidden>Edit alert rules</button></p>
+    <p id="note" class="muted"></p>
+
+    <script src="../dist/custom-dashboard.min.js"></script>
+    <script>
+      var greeting = document.getElementById("greeting");
+      var statusLine = document.getElementById("status");
+      var clock = document.getElementById("clock");
+      var details = document.getElementById("details");
+      var editButton = document.getElementById("edit");
+      var note = document.getElementById("note");
+
+      // A Run user can carry the same key twice, so look for the pair rather than building a map.
+      function hasTag(viewer, key, value) {
+        return (viewer.tags || []).some(function (tag) {
+          return tag.key === key && tag.value === value;
+        });
+      }
+
+      function canEditRules(viewer) {
+        if (!viewer) return false;
+        if (viewer.type === "account") return true;
+        return viewer.type === "run_user" && hasTag(viewer, "role", "admin");
+      }
+
+      // The host sends an IANA zone, ready for Intl. The fallback is the browser's zone.
+      function formatNow(timezone) {
+        var options = { dateStyle: "medium", timeStyle: "short" };
+        try {
+          return new Intl.DateTimeFormat(undefined, Object.assign({ timeZone: timezone }, options)).format(new Date());
+        } catch (error) {
+          return new Intl.DateTimeFormat(undefined, options).format(new Date());
+        }
+      }
+
+      // Names and tags come from whoever filled them in, so they go through textContent, never innerHTML.
+      function row(label, value) {
+        var tr = document.createElement("tr");
+        var th = document.createElement("th");
+        var td = document.createElement("td");
+        th.textContent = label;
+        td.textContent = value;
+        tr.append(th, td);
+        return tr;
+      }
+
+      function describeTags(tags) {
+        if (tags === null) return "Not reported by this host";
+        if (tags.length === 0) return "None";
+        return tags
+          .map(function (tag) {
+            return tag.key + "=" + tag.value;
+          })
+          .join(", ");
+      }
+
+      function render() {
+        var viewer = TagoDashboard.viewer.get();
+        details.replaceChildren();
+        // No controls until the host names the viewer: it may be someone who must not see them.
+        editButton.hidden = !canEditRules(viewer);
+        note.textContent = "";
+
+        if (!viewer) {
+          greeting.textContent = "Viewer";
+          statusLine.textContent = "Waiting for the dashboard host.";
+          clock.textContent = "";
+          return;
+        }
+
+        if (viewer.type === "anonymous") {
+          greeting.textContent = "Welcome";
+          statusLine.textContent = "You are viewing a public link, so this screen is read-only.";
+          clock.textContent = formatNow(undefined);
+          return;
+        }
+
+        greeting.textContent = "Hello, " + (viewer.name || "there");
+        statusLine.textContent =
+          viewer.type === "account" ? "Signed in to Admin as the account." : "Signed in to TagoRUN.";
+        clock.textContent = "Your time: " + formatNow(viewer.timezone) + " (" + viewer.timezone + ")";
+        details.append(row("Type", viewer.type), row("ID", viewer.id), row("Tags", describeTags(viewer.tags)));
+
+        if (viewer.type === "run_user" && viewer.tags === null) {
+          note.textContent =
+            "This host does not report your tags, so this page cannot tell your role and shows the read-only screen.";
+        }
+      }
+
+      editButton.addEventListener("click", function () {
+        note.textContent =
+          "The alert rules editor opens here. Saving still goes through the server, which checks your access.";
+      });
+
+      TagoDashboard.theme.subscribe(function () {
+        document.documentElement.dataset.theme = TagoDashboard.theme.get();
+      });
+      TagoDashboard.viewer.subscribe(render);
+      render();
+    </script>
+  </body>
+</html>

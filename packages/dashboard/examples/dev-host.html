@@ -44,6 +44,15 @@
       </select>
       <label for="params">Link params</label>
       <input id="params" value="device=abc123" placeholder="device=abc123&amp;from=2026-01-01" />
+      <label for="viewer">Viewer</label>
+      <select id="viewer">
+        <option value="account">Admin account</option>
+        <option value="tagorun">TagoRUN user, tags not reported</option>
+        <option value="admin">Run user, role=admin</option>
+        <option value="manager">Run user, role=manager</option>
+        <option value="anonymous">Public link</option>
+        <option value="none">None</option>
+      </select>
       <button id="reload">Reload</button>
     </header>
 
@@ -67,6 +76,29 @@
         var themeSelect = document.getElementById("theme");
         var srcInput = document.getElementById("src");
         var paramsInput = document.getElementById("params");
+        var viewerSelect = document.getElementById("viewer");
+
+        // What the real host sends as dashboard:viewer. TagoRUN reports a Run user's tags as null today, since its API
+        // answer has none; the two tagged users show what a page gets once tags are reported.
+        var RUN_USER = {
+          type: "run_user",
+          id: "6adf8d04590809000b5ee261",
+          name: "Alice",
+          timezone: "America/Sao_Paulo",
+        };
+        var VIEWERS = {
+          account: {
+            type: "account",
+            id: "6021b441fc48a400183c9600",
+            name: "Ana",
+            timezone: "Europe/Lisbon",
+            tags: [],
+          },
+          tagorun: Object.assign({}, RUN_USER, { tags: null }),
+          admin: Object.assign({}, RUN_USER, { tags: [{ key: "role", value: "admin" }] }),
+          manager: Object.assign({}, RUN_USER, { tags: [{ key: "role", value: "manager" }] }),
+          anonymous: { type: "anonymous" },
+        };
 
         // Keys the real host keeps for itself and never forwards. Mirrors
         // CUSTOM_DASHBOARD_RESERVED_PARAM_KEYS in tago-io/admin packages/dashboard/custom-dashboard/params.ts.
@@ -163,6 +195,8 @@
             // Like the real host, send params on ready only when there is something to forward.
             var params = readParams();
             if (Object.keys(params).length > 0) reply({ type: "dashboard:params", params: params });
+            // Like the real host, send the viewer on every ready when there is one.
+            if (VIEWERS[viewerSelect.value]) reply({ type: "dashboard:viewer", viewer: VIEWERS[viewerSelect.value] });
             return;
           }
 
@@ -255,6 +289,11 @@
         // A change here stands in for the parent URL changing without a reload.
         paramsInput.addEventListener("change", function () {
           reply({ type: "dashboard:params", params: readParams() });
+        });
+        // A change here stands in for the session changing, as when a builder edits the Run user. The real host never
+        // takes a viewer back, so "None" applies from the next Reload.
+        viewerSelect.addEventListener("change", function () {
+          if (VIEWERS[viewerSelect.value]) reply({ type: "dashboard:viewer", viewer: VIEWERS[viewerSelect.value] });
         });
 
         load();
