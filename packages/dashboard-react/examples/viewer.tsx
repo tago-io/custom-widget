@@ -30,7 +30,7 @@ function canEditRules(viewer: TDashboardViewer | null): boolean {
   return viewer.type === "account" || (viewer.type === "run_user" && hasTag(viewer, "role", "admin"));
 }
 
-/** The host sends an IANA zone, ready for Intl. The fallback is the browser's zone. */
+/** The host sends an IANA zone name. A browser that does not know it throws, so fall back to the browser's zone. */
 function formatNow(timezone?: string): string {
   const options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
   try {

@@ -57,7 +57,8 @@ export type TDashboardViewerTag = Readonly<{ key: string; value: string }>;
  * - `anonymous`: the TagoRUN Anonymous User, named so it is never read as a Run user. Nothing else is known.
  *   TagoRUN does not open a Custom Dashboard for the Anonymous User, so this type is a guard.
  *
- * `timezone` is an IANA zone such as `"America/Sao_Paulo"`, ready for `Intl.DateTimeFormat`'s `timeZone`.
+ * `timezone` is an IANA zone name such as `"America/Sao_Paulo"`, for `Intl.DateTimeFormat`'s `timeZone`. A browser that
+ * does not know the zone throws, so keep a fallback.
  */
 export type TDashboardViewer =
   | Readonly<{ type: "account"; id: string; name: string; timezone: string; tags: readonly TDashboardViewerTag[] }>

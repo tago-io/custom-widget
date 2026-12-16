@@ -19,6 +19,7 @@ console.log(result.columns, result.rows);
 - execute **any of them** with arbitrary parameters (`sql.run`),
 - list **every Analysis Endpoint the viewer may call** (`endpoint.list`),
 - call **any of them** with any method, path, query, and body (`endpoint.call`), which runs that Analysis's code and can write data,
+- read **who is viewing**: their id, name, timezone, and tags (`viewer`),
 - and `fetch()` any external origin.
 
 All of it runs **as the person viewing the dashboard**, using their session. A user who can edit a dashboard but has little data access, plus a viewer who has a lot, is a privilege escalation path. The only client-side guard on a query id or an Analysis ID is a format check. That is a path-traversal guard, not an authorization check. Authorization is the API's alone.
@@ -266,7 +267,7 @@ TagoDashboard.viewer.subscribe(render);
 - **It follows the session.** The host sends it again on every handshake and whenever its copy of the viewer changes, such as a Run user renamed while the page is open. Subscribers fire only on a real change, and the value is kept across `stop()` and `start()`.
 - **`tags` can be `null`.** TagoRUN does not report a Run user's tags, so there `tags` is `null`, which means unknown, not "no tags". A page that keys a screen on a tag shows its fallback screen in TagoRUN.
 - **Tags are a list.** A Run user can carry the same key more than once, so `tags` is `{ key, value }[]`, not a map. Look for the pair you need.
-- **`timezone` is an IANA zone**, such as `"America/Sao_Paulo"`, ready for `Intl.DateTimeFormat`. A Run user whose timezone follows the system gets the zone of the browser showing TagoRUN.
+- **`timezone` is an IANA zone name**, such as `"America/Sao_Paulo"`, for the `timeZone` option of `Intl.DateTimeFormat`. A browser that does not know the zone throws a `RangeError`, so keep a fallback, as the examples do. A Run user whose timezone follows the system gets the zone of the browser showing TagoRUN.
 - **`anonymous` is a guard.** The host reports the TagoRUN Anonymous User as `anonymous`, never as a Run user, and sends no id, name, timezone, or tags for it. TagoRUN does not open a Custom Dashboard for the Anonymous User, so a page meets this type only as a fallback: give it the read-only screen.
 - **It is read-only.** The viewer and its tags are frozen, only the host window can change them, and a malformed message is ignored and keeps the last viewer.
 
