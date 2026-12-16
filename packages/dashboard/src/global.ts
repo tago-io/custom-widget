@@ -19,6 +19,7 @@ const TagoDashboard = {
   theme: client.theme,
   style: client.style,
   params: client.params,
+  viewer: client.viewer,
   sql: client.sql,
   endpoint: client.endpoint,
   start: () => client.start(),

@@ -63,6 +63,7 @@ createRoot(document.getElementById("root")).render(
 | `useDashboardTheme()`                     | `"dark" \| "light"`                                                   |
 | `useDashboardStyle()`                     | the host's style object                                               |
 | `useDashboardParams()`                    | the parent page's querystring, read-only, string values               |
+| `useDashboardViewer()`                    | who is looking: account, Run user, or anonymous, or `null`            |
 | `useDashboardClient()`                    | the underlying client, for imperative calls                           |
 
 `params` is the wire shape, `[{ key: "$1", value: "30" }]`. A fresh array literal on every render is fine — the hook keys off the serialized contents, not the array's identity.
@@ -161,6 +162,23 @@ const { data } = useSqlQuery(device ? QUERY_ID : null, device ? [{ key: "$1", va
 ```
 
 It starts as `{}`, fills in after the handshake, and re-renders when the parent URL changes without a reload, so the first render sees `{}` even on a scoped link. Values are strings, a key the link does not carry is `undefined`, and the host never forwards its own keys. Anyone can write the link, so render values as text, never through `dangerouslySetInnerHTML`. The [core README](../dashboard/README.md#link-parameters) lists them and covers what does not survive the trip. The name is not `useParams` on purpose: a router's `useParams` reads path segments, and this reads the querystring.
+
+## Viewer
+
+`useDashboardViewer()` returns who is looking at the dashboard: the account in Admin, the Run user in TagoRUN, or `anonymous`, a guard for the TagoRUN Anonymous User. Use it to greet the viewer, show times in their timezone, and pick a screen:
+
+```tsx
+const viewer = useDashboardViewer();
+const isEditor =
+  viewer?.type === "account" ||
+  (viewer?.type === "run_user" && (viewer.tags ?? []).some((tag) => tag.key === "role" && tag.value === "admin"));
+
+return isEditor ? <AlertRulesEditor /> : <AlertRulesView />;
+```
+
+It is `null` until the host sends the viewer after the handshake, and stays `null` on a host that does not report it, so render nothing privileged while it is `null`. It re-renders when the viewer changes without a reload. TagoRUN does not report a Run user's tags, so `tags` is `null` there, which means unknown, not "no tags". A key can repeat, so look for the `{ key, value }` pair. The [core README](../dashboard/README.md#viewer) lists the fields of each `type`.
+
+The viewer picks a screen and grants nothing: anyone can call from the console every query and Endpoint their session allows, so have the server refuse a hidden action too. A name and tag values come from whoever edited that account or Run user, so render them as text, never through `dangerouslySetInnerHTML`. The whole screen is in [`examples/viewer.tsx`](./examples/viewer.tsx).
 
 ## Where this package stops
 

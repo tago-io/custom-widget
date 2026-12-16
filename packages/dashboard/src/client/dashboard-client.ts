@@ -23,6 +23,7 @@ import type {
   TDashboardParams,
   TDashboardStyle,
   TDashboardTheme,
+  TDashboardViewer,
   TEndpointCallResult,
   TEndpointRequest,
   TEndpointSummary,
@@ -66,10 +67,30 @@ function shallowEqual<TValue>(
   return leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && left[key] === right[key]);
 }
 
+/**
+ * `readInboundMessage` builds every viewer with the same fields in the same order, so equal viewers serialize alike.
+ * Tag order counts: the host sends them as the API lists them.
+ */
+function sameViewer(left: TDashboardViewer | null, right: TDashboardViewer): boolean {
+  return left !== null && JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Frozen all the way down: `get()` hands it to the author, and an in-place edit would skip the subscribers. */
+function freezeViewer(viewer: TDashboardViewer): TDashboardViewer {
+  if (viewer.type !== "anonymous" && viewer.tags) {
+    for (const tag of viewer.tags) {
+      Object.freeze(tag);
+    }
+    Object.freeze(viewer.tags);
+  }
+  return Object.freeze(viewer);
+}
+
 export class DashboardClient {
   readonly theme: TReadableStore<TDashboardTheme>;
   readonly style: TReadableStore<TDashboardStyle>;
   readonly params: TReadableStore<TDashboardParams>;
+  readonly viewer: TReadableStore<TDashboardViewer | null>;
   readonly sql: {
     list: (options?: TCallOptions) => Promise<TSqlQuerySummary[]>;
     run: <TRow extends TSqlRow = TSqlRow>(
@@ -97,6 +118,7 @@ export class DashboardClient {
   private readonly themeListeners = new Set<() => void>();
   private readonly styleListeners = new Set<() => void>();
   private readonly paramsListeners = new Set<() => void>();
+  private readonly viewerListeners = new Set<() => void>();
 
   private started = false;
   // Calls made while the client is not running, each waiting one microtask for a start().
@@ -109,6 +131,9 @@ export class DashboardClient {
   // Frozen, so one shared empty map is safe. Starts empty: the host posts params only when the
   // parent URL carries some, so "nothing arrived" and "no params" read the same.
   private paramsValue: TDashboardParams = EMPTY_PARAMS;
+  // Kept across stop() and start(), unlike params: the host posts the viewer on every ready, so a restart learns it
+  // again, and clearing it in between would only flash the screen of an unknown viewer.
+  private viewerValue: TDashboardViewer | null = null;
   private learnedOrigin: string | null = null;
   private readyTimers: ReturnType<typeof setTimeout>[] = [];
   private warnedNoHost = false;
@@ -147,6 +172,16 @@ export class DashboardClient {
         this.paramsListeners.add(listener);
         return () => {
           this.paramsListeners.delete(listener);
+        };
+      },
+    };
+
+    this.viewer = {
+      get: () => this.viewerValue,
+      subscribe: (listener) => {
+        this.viewerListeners.add(listener);
+        return () => {
+          this.viewerListeners.delete(listener);
         };
       },
     };
@@ -292,9 +327,10 @@ export class DashboardClient {
 
     if (message.kind !== "response") {
       // Only the host window may push state into the shell. Params decide which data the queries
-      // fetch, and theme and style decide what the viewer sees, so a child frame or an extension
-      // posting to this window must not be able to change any of them. Opened standalone, the
-      // target is this very window, so nothing qualifies and the theme stays on the URL's.
+      // fetch, theme and style decide what the viewer sees, and the viewer decides which screen the
+      // page shows, so a child frame or an extension posting to this window must not be able to
+      // change any of them. Opened standalone, the target is this very window, so nothing
+      // qualifies and the theme stays on the URL's.
       if (!this.isEmbedded || event.source !== this.targetWindow) {
         return;
       }
@@ -302,8 +338,10 @@ export class DashboardClient {
         this.setTheme(message.theme);
       } else if (message.kind === "style") {
         this.setStyle(message.style);
-      } else {
+      } else if (message.kind === "params") {
         this.setParams(message.params);
+      } else {
+        this.setViewer(message.viewer);
       }
       return;
     }
@@ -368,6 +406,16 @@ export class DashboardClient {
     // it to the author and an in-place edit would skip the subscribers and corrupt the dedupe.
     this.paramsValue = Object.freeze(params);
     this.emit(this.paramsListeners);
+  }
+
+  private setViewer(viewer: TDashboardViewer): void {
+    // The host posts the viewer on every ready, so most of these repeat.
+    if (sameViewer(this.viewerValue, viewer)) {
+      return;
+    }
+    // Adopting is safe for the same reason as params: each client reads its own copy out of the message.
+    this.viewerValue = freezeViewer(viewer);
+    this.emit(this.viewerListeners);
   }
 
   private emit(listeners: Set<() => void>): void {

@@ -4,6 +4,8 @@ import type {
   TDashboardParams,
   TDashboardStyle,
   TDashboardTheme,
+  TDashboardViewer,
+  TDashboardViewerTag,
   TEndpointCallResult,
   TEndpointSummary,
   TSqlQuerySummary,
@@ -17,6 +19,7 @@ export type TReadInbound =
   | { kind: "theme"; theme: TDashboardTheme }
   | { kind: "style"; style: TDashboardStyle }
   | { kind: "params"; params: TDashboardParams }
+  | { kind: "viewer"; viewer: TDashboardViewer }
   | { kind: "response"; id: string; body: Record<string, unknown> };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,6 +40,46 @@ function readParams(raw: Record<string, unknown>): TDashboardParams {
     }
   }
   return params;
+}
+
+/** Tags as `{ key, value }` string pairs only, built fresh so no field the host did not mean to send comes along. */
+function readTags(raw: unknown[]): TDashboardViewerTag[] {
+  const tags: TDashboardViewerTag[] = [];
+  for (const tag of raw) {
+    if (isRecord(tag) && typeof tag.key === "string" && typeof tag.value === "string") {
+      tags.push({ key: tag.key, value: tag.value });
+    }
+  }
+  return tags;
+}
+
+/**
+ * Read a viewer, or return null to ignore the message. A type this SDK does not know, or a missing or wrongly typed
+ * field, drops the whole viewer: a page that hides its controls while the viewer is unknown stays safe, where a
+ * half-read one could show the wrong screen. Only the fields of the type are copied.
+ */
+function readViewer(raw: unknown): TDashboardViewer | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  if (raw.type === "anonymous") {
+    return { type: "anonymous" };
+  }
+  if (raw.type !== "account" && raw.type !== "run_user") {
+    return null;
+  }
+  const { id, name, timezone, tags } = raw;
+  if (typeof id !== "string" || id.length === 0 || typeof name !== "string" || typeof timezone !== "string") {
+    return null;
+  }
+  if (Array.isArray(tags)) {
+    return { type: raw.type, id, name, timezone, tags: readTags(tags) };
+  }
+  // Only a Run user's tags can be unknown; an account always has its empty list.
+  if (tags === null && raw.type === "run_user") {
+    return { type: "run_user", id, name, timezone, tags: null };
+  }
+  return null;
 }
 
 /**
@@ -60,6 +103,11 @@ export function readInboundMessage(data: unknown): TReadInbound | null {
 
   if (data.type === "dashboard:params") {
     return isRecord(data.params) ? { kind: "params", params: readParams(data.params) } : null;
+  }
+
+  if (data.type === "dashboard:viewer") {
+    const viewer = readViewer(data.viewer);
+    return viewer ? { kind: "viewer", viewer } : null;
   }
 
   if (data.type === "dashboard:response") {
