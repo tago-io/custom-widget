@@ -235,11 +235,11 @@ viewer.subscribe(listener): () => void
 
 The host tells the shell who is looking at it, so a page can greet the viewer, show times in their timezone, and pick the screen that fits them:
 
-| `type`        | Who                                  | Fields                                                 |
-| ------------- | ------------------------------------ | ------------------------------------------------------ |
-| `"account"`   | The account signed in to Admin       | `id`, `name`, `timezone`, and `tags`, always `[]`      |
-| `"run_user"`  | A Run user signed in to TagoRUN      | `id`, `name`, `timezone`, and `tags`, a list or `null` |
-| `"anonymous"` | Anyone opening a TagoRUN public link | none                                                   |
+| `type`        | Who                             | Fields                                                 |
+| ------------- | ------------------------------- | ------------------------------------------------------ |
+| `"account"`   | The account signed in to Admin  | `id`, `name`, `timezone`, and `tags`, always `[]`      |
+| `"run_user"`  | A Run user signed in to TagoRUN | `id`, `name`, `timezone`, and `tags`, a list or `null` |
+| `"anonymous"` | The TagoRUN Anonymous User      | none                                                   |
 
 ```js
 function canEditRules(viewer) {
@@ -267,7 +267,7 @@ TagoDashboard.viewer.subscribe(render);
 - **`tags` can be `null`.** TagoRUN does not report a Run user's tags, so there `tags` is `null`, which means unknown, not "no tags". A page that keys a screen on a tag shows its fallback screen in TagoRUN.
 - **Tags are a list.** A Run user can carry the same key more than once, so `tags` is `{ key, value }[]`, not a map. Look for the pair you need.
 - **`timezone` is an IANA zone**, such as `"America/Sao_Paulo"`, ready for `Intl.DateTimeFormat`. A Run user whose timezone follows the system gets the zone of the browser showing TagoRUN.
-- **An anonymous viewer carries nothing else.** A public link opened with an anonymous token has no id, name, timezone, or tags; format times in the browser's zone.
+- **`anonymous` is a guard.** The host reports the TagoRUN Anonymous User as `anonymous`, never as a Run user, and sends no id, name, timezone, or tags for it. TagoRUN does not open a Custom Dashboard for the Anonymous User, so a page meets this type only as a fallback: give it the read-only screen.
 - **It is read-only.** The viewer and its tags are frozen, only the host window can change them, and a malformed message is ignored and keeps the last viewer.
 
 The viewer picks a screen and grants nothing. The page runs in the viewer's browser, so anyone can call from the console every query and Endpoint their session allows, whatever the page hides. Have the server refuse a hidden action too, for example by leaving a Run user without **Call Endpoint** on the Analysis behind a form. A name and tag values come from whoever edited that account or Run user, so render them as text (see [What you must never do](#what-you-must-never-do)). [`examples/viewer.html`](./examples/viewer.html) is the whole screen.

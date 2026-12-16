@@ -54,7 +54,8 @@ export type TDashboardViewerTag = Readonly<{ key: string; value: string }>;
  * - `account`: Admin, signed in as the account. An account has no tags, so `tags` is `[]`.
  * - `run_user`: TagoRUN, signed in as a Run user. `tags` is `null` when the host cannot read them, as in TagoRUN;
  *   treat `null` as unknown, not as "no tags".
- * - `anonymous`: TagoRUN through a public link. Nothing else is known.
+ * - `anonymous`: the TagoRUN Anonymous User, named so it is never read as a Run user. Nothing else is known.
+ *   TagoRUN does not open a Custom Dashboard for the Anonymous User, so this type is a guard.
  *
  * `timezone` is an IANA zone such as `"America/Sao_Paulo"`, ready for `Intl.DateTimeFormat`'s `timeZone`.
  */

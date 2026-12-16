@@ -1,8 +1,8 @@
 /**
  * Viewer Example
  *
- * The host tells the page who is looking: the account in Admin, the Run user in TagoRUN, or an anonymous viewer on a
- * public link. This component greets the viewer, shows the time in their timezone, and offers "Edit alert rules" only
+ * The host tells the page who is looking: the account in Admin, the Run user in TagoRUN, or `anonymous` for the
+ * TagoRUN Anonymous User. This component greets the viewer, shows the time in their timezone, and offers "Edit alert rules" only
  * to the account and to Run users tagged role=admin.
  *
  * This only picks a screen. The server still checks every query and Endpoint call against the viewer's session, so the
@@ -54,7 +54,7 @@ function ViewerScreen() {
     return (
       <div style={style}>
         <h2>Welcome</h2>
-        <p>You are viewing a public link, so this screen is read-only.</p>
+        <p>You are not signed in, so this screen is read-only.</p>
         <p>{formatNow()}</p>
       </div>
     );

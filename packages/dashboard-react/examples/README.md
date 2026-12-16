@@ -4,14 +4,14 @@ Simple examples showing how to use `@tago-io/custom-dashboard-react` in your cus
 
 Each file is a self-contained React component you can copy into your project.
 
-| Example                                  | What it shows                                                                                                 |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| [run-query.tsx](./run-query.tsx)         | List the saved TagoSQL queries, pick one, run it, render the result                                           |
-| [query-params.tsx](./query-params.tsx)   | Positional `$1` parameters, and letting stored defaults fill the rest                                         |
-| [theme.tsx](./theme.tsx)                 | Following the host's theme, including a correct first paint                                                   |
-| [link-params.tsx](./link-params.tsx)     | Scope a query to the `?device=` on the link, following URL changes                                            |
-| [setpoint-form.tsx](./setpoint-form.tsx) | Save a form through an Analysis Endpoint with `useCallEndpoint()` and show the field errors of its `422`      |
-| [viewer.tsx](./viewer.tsx)               | Pick a screen by who is viewing with `useDashboardViewer()`: the account, a Run user by tag, or a public link |
+| Example                                  | What it shows                                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [run-query.tsx](./run-query.tsx)         | List the saved TagoSQL queries, pick one, run it, render the result                                                |
+| [query-params.tsx](./query-params.tsx)   | Positional `$1` parameters, and letting stored defaults fill the rest                                              |
+| [theme.tsx](./theme.tsx)                 | Following the host's theme, including a correct first paint                                                        |
+| [link-params.tsx](./link-params.tsx)     | Scope a query to the `?device=` on the link, following URL changes                                                 |
+| [setpoint-form.tsx](./setpoint-form.tsx) | Save a form through an Analysis Endpoint with `useCallEndpoint()` and show the field errors of its `422`           |
+| [viewer.tsx](./viewer.tsx)               | Pick a screen by who is viewing with `useDashboardViewer()`: the account, a Run user by tag, or the Anonymous User |
 
 ## How to use these
 

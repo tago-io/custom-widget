@@ -165,7 +165,7 @@ It starts as `{}`, fills in after the handshake, and re-renders when the parent 
 
 ## Viewer
 
-`useDashboardViewer()` returns who is looking at the dashboard: the account in Admin, the Run user in TagoRUN, or an anonymous viewer on a public link. Use it to greet the viewer, show times in their timezone, and pick a screen:
+`useDashboardViewer()` returns who is looking at the dashboard: the account in Admin, the Run user in TagoRUN, or `anonymous`, a guard for the TagoRUN Anonymous User. Use it to greet the viewer, show times in their timezone, and pick a screen:
 
 ```tsx
 const viewer = useDashboardViewer();

@@ -54,8 +54,8 @@
   </head>
   <body>
     <!--
-      The host tells the page who is looking: the account in Admin, the Run user in TagoRUN, or an
-      anonymous viewer on a public link. This page greets the viewer, shows the time in their
+      The host tells the page who is looking: the account in Admin, the Run user in TagoRUN, or
+      `anonymous` for the TagoRUN Anonymous User. This page greets the viewer, shows the time in their
       timezone, and offers "Edit alert rules" only to the account and to Run users tagged
       role=admin.
 
@@ -140,7 +140,7 @@
 
         if (viewer.type === "anonymous") {
           greeting.textContent = "Welcome";
-          statusLine.textContent = "You are viewing a public link, so this screen is read-only.";
+          statusLine.textContent = "You are not signed in, so this screen is read-only.";
           clock.textContent = formatNow(undefined);
           return;
         }
