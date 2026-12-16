@@ -10,6 +10,8 @@ export type {
   TDashboardParams,
   TDashboardStyle,
   TDashboardTheme,
+  TDashboardViewer,
+  TDashboardViewerTag,
   TEndpointCallResult,
   TEndpointMethod,
   TEndpointQueryValue,

@@ -44,6 +44,31 @@ export type TDashboardStyle = Record<string, string | number | null | undefined>
  */
 export type TDashboardParams = Readonly<Partial<Record<string, string>>>;
 
+/** One tag on a Run user. A key can repeat on the same user, so tags come as a list, never a map. */
+export type TDashboardViewerTag = Readonly<{ key: string; value: string }>;
+
+/**
+ * Who is looking at the dashboard, as the host reports it. It is the viewer's own data, for picking a screen: the
+ * server still checks every query and Endpoint call against the viewer's session, whatever the page shows.
+ *
+ * - `account`: Admin, signed in as the account. An account has no tags, so `tags` is `[]`.
+ * - `run_user`: TagoRUN, signed in as a Run user. `tags` is `null` when the host cannot read them, which is the case
+ *   in TagoRUN today; treat `null` as unknown, not as "no tags".
+ * - `anonymous`: TagoRUN through a public link. Nothing else is known.
+ *
+ * `timezone` is an IANA zone such as `"America/Sao_Paulo"`, ready for `Intl.DateTimeFormat`'s `timeZone`.
+ */
+export type TDashboardViewer =
+  | Readonly<{ type: "account"; id: string; name: string; timezone: string; tags: readonly TDashboardViewerTag[] }>
+  | Readonly<{
+      type: "run_user";
+      id: string;
+      name: string;
+      timezone: string;
+      tags: readonly TDashboardViewerTag[] | null;
+    }>
+  | Readonly<{ type: "anonymous" }>;
+
 /** One entry of the `sql.list` result. `id` is the wire field name, kept verbatim. */
 export type TSqlQuerySummary = { id: string; name: string };
 
@@ -151,6 +176,7 @@ export type TInboundMessage =
   | { type: "dashboard:theme"; theme: TDashboardTheme }
   | { type: "dashboard:style"; style: TDashboardStyle }
   | { type: "dashboard:params"; params: TDashboardParams }
+  | { type: "dashboard:viewer"; viewer: TDashboardViewer }
   | { type: "dashboard:response"; id: string; ok: true; result: unknown }
   | { type: "dashboard:response"; id: string; ok: false; error: { code: string; message: string } };
 

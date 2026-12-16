@@ -82,6 +82,36 @@ describe("readInboundMessage", () => {
     expect(readInboundMessage({ type: "dashboard:theme" })).toBeNull();
   });
 
+  it("accepts each viewer type and copies only its own fields", () => {
+    expect(
+      readInboundMessage({
+        type: "dashboard:viewer",
+        viewer: { type: "run_user", id: "ru-1", name: "Alice", timezone: "UTC", tags: null, email: "a@example.com" },
+      })
+    ).toEqual({
+      kind: "viewer",
+      viewer: { type: "run_user", id: "ru-1", name: "Alice", timezone: "UTC", tags: null },
+    });
+    expect(
+      readInboundMessage({
+        type: "dashboard:viewer",
+        viewer: { type: "account", id: "acc-1", name: "Ana", timezone: "UTC", tags: [] },
+      })
+    ).toEqual({ kind: "viewer", viewer: { type: "account", id: "acc-1", name: "Ana", timezone: "UTC", tags: [] } });
+    expect(readInboundMessage({ type: "dashboard:viewer", viewer: { type: "anonymous" } })).toEqual({
+      kind: "viewer",
+      viewer: { type: "anonymous" },
+    });
+  });
+
+  it("rejects a viewer it cannot read", () => {
+    expect(readInboundMessage({ type: "dashboard:viewer" })).toBeNull();
+    expect(readInboundMessage({ type: "dashboard:viewer", viewer: { type: "support", id: "x" } })).toBeNull();
+    expect(
+      readInboundMessage({ type: "dashboard:viewer", viewer: { type: "run_user", name: "Alice", timezone: "UTC" } })
+    ).toBeNull();
+  });
+
   it("rejects a response without a usable id", () => {
     expect(readInboundMessage({ type: "dashboard:response", ok: true, result: 1 })).toBeNull();
     expect(readInboundMessage({ type: "dashboard:response", id: "", ok: true, result: 1 })).toBeNull();
