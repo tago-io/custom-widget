@@ -13,7 +13,7 @@ afterEach(() => {
 
 const RUN_USER = {
   type: "run_user",
-  id: "6adf8d04590809000b5ee261",
+  id: "64f1a2b3c4d5e6f708192a3b",
   name: "Alice",
   timezone: "America/Sao_Paulo",
   tags: [{ key: "role", value: "admin" }],
