@@ -2,7 +2,7 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { useDashboardViewer } from "../src/hooks/use-dashboard-viewer.js";
+import { useDashboardViewer } from "../src/index.js";
 import { createHarness } from "./helpers/harness.js";
 
 // Globals are off, so Testing Library cannot register its own cleanup; a leaked provider would keep

@@ -50,6 +50,9 @@ describe("src/global.ts", () => {
     expect(typeof window.TagoDashboard.endpoint.call).toBe("function");
     expect(typeof window.TagoDashboard.params.get).toBe("function");
     expect(typeof window.TagoDashboard.params.subscribe).toBe("function");
+    expect(typeof window.TagoDashboard.viewer.get).toBe("function");
+    expect(typeof window.TagoDashboard.viewer.subscribe).toBe("function");
+    expect(window.TagoDashboard.viewer.get()).toBeNull();
     expect(typeof window.TagoDashboard.getInitialTheme).toBe("function");
     expect(postMessage).toHaveBeenCalledWith({ type: "dashboard:ready" }, "*");
 

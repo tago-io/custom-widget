@@ -95,6 +95,7 @@ describe("viewer", () => {
       { ...RUN_USER, name: null },
       { ...RUN_USER, timezone: 3 },
       { ...RUN_USER, tags: "role:admin" },
+      { type: "run_user", id: "run-2", name: "Bob", timezone: "UTC" },
       { type: "account", id: "acc-1", name: "Ana", timezone: "UTC", tags: null },
     ]) {
       ctx.fromHost({ type: "dashboard:viewer", viewer });
