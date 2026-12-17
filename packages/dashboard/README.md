@@ -19,6 +19,7 @@ console.log(result.columns, result.rows);
 - execute **any of them** with arbitrary parameters (`sql.run`),
 - list **every Analysis Endpoint the viewer may call** (`endpoint.list`),
 - call **any of them** with any method, path, query, and body (`endpoint.call`), which runs that Analysis's code and can write data,
+- open **any dashboard the viewer can read**, with any link params (`dashboard.open`), without a click,
 - and `fetch()` any external origin.
 
 All of it runs **as the person viewing the dashboard**, using their session. A user who can edit a dashboard but has little data access, plus a viewer who has a lot, is a privilege escalation path. The only client-side guard on a query id or an Analysis ID is a format check. That is a path-traversal guard, not an authorization check. Authorization is the API's alone.
@@ -32,7 +33,7 @@ Treat uploading a shell the way you treat deploying code: review it, and permiss
 So future changes have something to point at:
 
 - **Never** write `localStorage`, `sessionStorage`, or cookies. No result cache, no persisted theme, no telemetry.
-- **Never** add a generic passthrough op, or wrap a new host op, without a separate security review. This SDK wraps the two `sql.*` ops and the two `endpoint.*` ops below, each after its own review, but the host bridge answers others too, such as `stream.open` and `stream.close`. A shell can post those without this SDK, so judge what a shell can reach by the host's ops, not by this package.
+- **Never** add a generic passthrough op, or wrap a new host op, without a separate security review. This SDK wraps the two `sql.*` ops, the two `endpoint.*` ops and `dashboard.open` below, each after its own review, but the host bridge answers others too, such as `stream.open` and `stream.close`. A shell can post those without this SDK, so judge what a shell can reach by the host's ops, not by this package.
 - **Never** retry an `endpoint.call`, or share one request between two calls. A call can write data, so a retry could save twice and a shared request would drop a save.
 - **Never** add breadth helpers — no `runAll`, no `prefetchAll`, no find-query-by-name, no sub-second polling helper.
 - **Never** handle tokens. The SDK never sees one, and the iframe URL carries none.
@@ -226,6 +227,35 @@ TagoDashboard.params.subscribe(render);
 
 A querystring is user input. Anyone can edit the link, so treat a value as a request, never as proof of access: the query still runs with the viewer's permissions, and its result is what to trust. Render it as text, never as HTML (see [What you must never do](#what-you-must-never-do)).
 
+### Opening another dashboard
+
+```ts
+dashboard.open(dashboardID: string, params?: Record<string, string | undefined>, options?): Promise<void>
+```
+
+The shell's sandbox blocks every navigation of the page that frames it, so `<a target="_top">`, `window.open` and `window.top.location` do nothing. Ask the host instead. It checks that the viewer can read the dashboard, then opens it in place with its own router, so TagoRUN keeps its sidebar and session. `dashboardID` is the 24 characters after `/dashboards/` in the dashboard's URL. When the target is a Custom Dashboard, it reads `params` through [Link parameters](#link-parameters):
+
+```js
+for (const row of facilities) {
+  const button = document.createElement("button");
+  button.textContent = row.name;
+  button.addEventListener("click", () => {
+    TagoDashboard.dashboard.open(FACILITY_DASHBOARD_ID, { facility: row.id }).catch((error) => {
+      show(error.code === "forbidden" ? "You do not have access to that dashboard." : error.message);
+    });
+  });
+  list.append(button);
+}
+```
+
+- **The promise resolves once the host has started the navigation.** When the target is another dashboard, this page unloads right after, so do not count on code after the `await` running. When it is this dashboard, the page stays and `params` subscribers fire with the new map.
+- **A dashboard the viewer cannot read rejects** with `not_found` or `forbidden`, and nothing navigates.
+- **Values are strings**, as the target reads them. A key set to `undefined` is left out; anything else that is not a string rejects with `bad_request`, naming the key, before anything is sent. Convert a number or a date yourself.
+- **Reserved keys are refused.** The keys the host never forwards (see [Link parameters](#link-parameters)) reject with `bad_request`, since they would change the host's own state rather than reach the target.
+- **Only dashboards.** There is no way to send the viewer's window to another URL, which is the point: a shell cannot move the app to a page that looks like TagoIO and is not.
+- **A host older than this SDK answers `unknown_op`.** Admin and TagoRUN answer `dashboard.open` from the release that added it.
+- **Two calls are two navigations**, as two clicks would be. They are never shared or retried.
+
 ### Lifecycle
 
 ```ts
@@ -242,23 +272,23 @@ A call made while the client is not running, before the first `start()` or after
 
 Every failure throws a `TagoDashboardError` with a `code`. The `Raised by` column is not decoration: two codes come from either side, and knowing which side you are looking at changes what you do about it.
 
-| Code           | Raised by | Meaning                                                                                                                                                                                                                                                   |
-| -------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `not_found`    | Host      | The saved query does not exist                                                                                                                                                                                                                            |
-| `forbidden`    | Host      | The viewer cannot access that query's resource                                                                                                                                                                                                            |
-| `bad_params`   | Host      | **See below. This one is not what it sounds like**                                                                                                                                                                                                        |
-| `plan_limit`   | Host      | The profile's plan does not allow this execution                                                                                                                                                                                                          |
-| `timeout`      | Host      | The query ran past its execution deadline, server side                                                                                                                                                                                                    |
-| `rate_limited` | Host      | Too many executions. Back off and retry                                                                                                                                                                                                                   |
-| `unknown_op`   | Host      | This SDK is newer than the dashboard host                                                                                                                                                                                                                 |
-| `api_error`    | Both      | Host: the query failed to execute, or an Endpoint call could not complete. SDK: the reply was malformed                                                                                                                                                   |
-| `bad_request`  | Both      | SDK: the query id or Analysis ID failed its local format check, or the Endpoint request failed a local check (see [Calling an Analysis Endpoint](#calling-an-analysis-endpoint)), and nothing was sent. Host: some other part of the payload was rejected |
-| `no_response`  | SDK       | The host never answered at all. See [Timeouts](#timeouts)                                                                                                                                                                                                 |
-| `no_host`      | SDK       | The page is not running inside a dashboard                                                                                                                                                                                                                |
-| `aborted`      | SDK       | `stop()` was called while the request was in flight, or the client was not running when the call was made                                                                                                                                                 |
-| `internal`     | SDK       | The SDK could not issue the request                                                                                                                                                                                                                       |
+| Code           | Raised by | Meaning                                                                                                                                                                                                                                                                                                                                                        |
+| -------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not_found`    | Host      | The saved query, or the dashboard `dashboard.open` names, does not exist                                                                                                                                                                                                                                                                                       |
+| `forbidden`    | Host      | The viewer cannot access that query's resource, or the dashboard `dashboard.open` names                                                                                                                                                                                                                                                                        |
+| `bad_params`   | Host      | **See below. This one is not what it sounds like**                                                                                                                                                                                                                                                                                                             |
+| `plan_limit`   | Host      | The profile's plan does not allow this execution                                                                                                                                                                                                                                                                                                               |
+| `timeout`      | Host      | The query ran past its execution deadline, server side                                                                                                                                                                                                                                                                                                         |
+| `rate_limited` | Host      | Too many executions. Back off and retry                                                                                                                                                                                                                                                                                                                        |
+| `unknown_op`   | Host      | This SDK is newer than the dashboard host                                                                                                                                                                                                                                                                                                                      |
+| `api_error`    | Both      | Host: the query failed to execute, or an Endpoint call could not complete. SDK: the reply was malformed                                                                                                                                                                                                                                                        |
+| `bad_request`  | Both      | SDK: the query id, Analysis ID or dashboard ID failed its local format check, or the Endpoint request or `dashboard.open` params failed a local check (see [Calling an Analysis Endpoint](#calling-an-analysis-endpoint) and [Opening another dashboard](#opening-another-dashboard)), and nothing was sent. Host: some other part of the payload was rejected |
+| `no_response`  | SDK       | The host never answered at all. See [Timeouts](#timeouts)                                                                                                                                                                                                                                                                                                      |
+| `no_host`      | SDK       | The page is not running inside a dashboard                                                                                                                                                                                                                                                                                                                     |
+| `aborted`      | SDK       | `stop()` was called while the request was in flight, or the client was not running when the call was made                                                                                                                                                                                                                                                      |
+| `internal`     | SDK       | The SDK could not issue the request                                                                                                                                                                                                                                                                                                                            |
 
-In practice `bad_request` reaches you from the SDK, not the host: the query id and the Analysis ID are checked before anything is posted, so an invalid one costs no round trip. And an `api_error` whose message mentions a malformed reply is the SDK telling you the host answered with something it could not read, which is a different problem from a query that failed.
+In practice `bad_request` reaches you from the SDK, not the host: the query id, the Analysis ID and the dashboard ID are checked before anything is posted, so an invalid one costs no round trip. And an `api_error` whose message mentions a malformed reply is the SDK telling you the host answered with something it could not read, which is a different problem from a query that failed.
 
 An Endpoint's HTTP errors are not in this table: `endpoint.call` resolves them with their status. It rejects only with `bad_request`, `api_error`, `unknown_op`, and the SDK's own codes, and after `api_error`, `no_response`, or an `aborted` with a `requestID`, the Analysis may have run. See [Calling an Analysis Endpoint](#calling-an-analysis-endpoint).
 

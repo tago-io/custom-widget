@@ -48,6 +48,7 @@ describe("src/global.ts", () => {
     expect(typeof window.TagoDashboard.sql.list).toBe("function");
     expect(typeof window.TagoDashboard.endpoint.list).toBe("function");
     expect(typeof window.TagoDashboard.endpoint.call).toBe("function");
+    expect(typeof window.TagoDashboard.dashboard.open).toBe("function");
     expect(typeof window.TagoDashboard.params.get).toBe("function");
     expect(typeof window.TagoDashboard.params.subscribe).toBe("function");
     expect(typeof window.TagoDashboard.getInitialTheme).toBe("function");

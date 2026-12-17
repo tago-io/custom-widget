@@ -1,4 +1,4 @@
-import type { TEndpointQueryValue, TEndpointRequest, TQueryParam } from "../types/index.js";
+import type { TDashboardOpenParams, TEndpointQueryValue, TEndpointRequest, TQueryParam } from "../types/index.js";
 
 /** The host's own guard, mirrored exactly. Never make this stricter. */
 export const QUERY_ID_PATTERN = /^[a-z0-9]{24}$/i;
@@ -9,6 +9,11 @@ export function isValidQueryId(value: unknown): value is string {
 
 /** The host checks an Endpoint's Analysis ID with the same resource ID guard as a query id. */
 export function isValidAnalysisID(value: unknown): value is string {
+  return isValidQueryId(value);
+}
+
+/** The host checks the dashboard `dashboard.open` names with the same resource ID guard. */
+export function isValidDashboardID(value: unknown): value is string {
   return isValidQueryId(value);
 }
 
@@ -145,6 +150,36 @@ export function encodeEndpointQuery(
         `Query key ${JSON.stringify(key)} must be a string, a finite number or a boolean, or an array of them.`
       );
     }
+  }
+  return encoded;
+}
+
+/**
+ * Copy `dashboard.open` params into the flat string map the host forwards to the target. The host refuses anything
+ * else with a message that names no key, so checking here names the key and costs no round trip. A key whose value is
+ * `undefined` is dropped, so a shell can pass an optional value without branching.
+ */
+export function encodeDashboardOpenParams(params: TDashboardOpenParams): Record<string, string> {
+  // A `URLSearchParams` or a `Map` has no entries of its own, so it would open the dashboard with no params.
+  if (!isPlainObject(params)) {
+    throw new TypeError(
+      `The params must be a plain object of keys and string values, not ${describeValue(params)}. ` +
+        "For a URLSearchParams, pass Object.fromEntries(params)."
+    );
+  }
+
+  // No prototype, so a `__proto__` key is a key and not a prototype assignment that would drop it.
+  const encoded = Object.create(null) as Record<string, string>;
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) {
+      continue;
+    }
+    // Strings only, like the map the target reads: a number would arrive as a string anyway, and saying so here keeps
+    // `String(value)` the caller's choice instead of a silent conversion of a Date or an object.
+    if (typeof value !== "string") {
+      throw new TypeError(`Param ${JSON.stringify(key)} must be a string, not ${describeValue(value)}.`);
+    }
+    encoded[key] = value;
   }
   return encoded;
 }

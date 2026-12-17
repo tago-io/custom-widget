@@ -21,6 +21,7 @@ const TagoDashboard = {
   params: client.params,
   sql: client.sql,
   endpoint: client.endpoint,
+  dashboard: client.dashboard,
   start: () => client.start(),
   stop: () => client.stop(),
 

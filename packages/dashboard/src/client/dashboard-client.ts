@@ -10,16 +10,19 @@ import {
 } from "../protocol/messages.js";
 import {
   describeValue,
+  encodeDashboardOpenParams,
   encodeEndpointBody,
   encodeEndpointQuery,
   isPlainObject,
   isValidAnalysisID,
+  isValidDashboardID,
   isValidQueryId,
   serializeQueryParams,
 } from "../protocol/params.js";
 import type {
   TCallOptions,
   TDashboardClientOptions,
+  TDashboardOpenParams,
   TDashboardParams,
   TDashboardStyle,
   TDashboardTheme,
@@ -43,6 +46,9 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The one op that changes something. A failure after it was posted leaves the outcome unknown. */
 const ENDPOINT_CALL_OP = "endpoint.call";
+
+/** Moves the viewer to another dashboard, so like a call it is never shared or retried. */
+const DASHBOARD_OPEN_OP = "dashboard.open";
 
 /**
  * The host attaches its listener in an effect, so under React StrictMode it briefly detaches.
@@ -85,6 +91,9 @@ export class DashboardClient {
       request?: TEndpointRequest,
       options?: TCallOptions
     ) => Promise<TEndpointCallResult<TBody>>;
+  };
+  readonly dashboard: {
+    open: (dashboardID: string, params?: TDashboardOpenParams, options?: TCallOptions) => Promise<void>;
   };
 
   private readonly options: TDashboardClientOptions;
@@ -159,6 +168,10 @@ export class DashboardClient {
     this.endpoint = {
       list: (callOptions) => this.listEndpoints(callOptions),
       call: (analysisID, request, callOptions) => this.callEndpoint(analysisID, request, callOptions),
+    };
+
+    this.dashboard = {
+      open: (dashboardID, params, callOptions) => this.openDashboard(dashboardID, params, callOptions),
     };
 
     if (options.autoStart) {
@@ -640,6 +653,42 @@ export class DashboardClient {
     const { result, requestID } = await this.dispatch(ENDPOINT_CALL_OP, payload, this.resolveTimeout(options));
     return normalizeEndpointCallResult<TBody>(result, { op: ENDPOINT_CALL_OP, requestID });
   }
+
+  /**
+   * The sandbox keeps a shell from navigating the page that frames it, so the host does it: it checks the viewer can
+   * read the dashboard, then opens it with its own router. Never shared: two clicks are two navigations, the way two
+   * link clicks are, and coalescing them would hide the second one's answer.
+   */
+  private async openDashboard(
+    dashboardID: string,
+    params?: TDashboardOpenParams,
+    options?: TCallOptions
+  ): Promise<void> {
+    if (!isValidDashboardID(dashboardID)) {
+      throw new TagoDashboardError(
+        "bad_request",
+        `Invalid dashboard ID ${describeValue(dashboardID)}: expected the 24 alphanumeric characters after /dashboards/ in its URL.`,
+        { op: DASHBOARD_OPEN_OP }
+      );
+    }
+
+    let encoded: Record<string, string> = {};
+    if (params !== undefined) {
+      try {
+        encoded = encodeDashboardOpenParams(params);
+      } catch (error) {
+        throw new TagoDashboardError(
+          "bad_request",
+          `The dashboard cannot be opened: ${error instanceof Error ? error.message : String(error)}`,
+          { op: DASHBOARD_OPEN_OP, cause: error }
+        );
+      }
+    }
+
+    const payload =
+      Object.keys(encoded).length > 0 ? { dashboard_id: dashboardID, params: encoded } : { dashboard_id: dashboardID };
+    await this.dispatch(DASHBOARD_OPEN_OP, payload, this.resolveTimeout(options));
+  }
 }
 
 function noResponseMessage(op: string, timeoutMs: number): string {
@@ -651,6 +700,9 @@ function noResponseMessage(op: string, timeoutMs: number): string {
       `${unanswered} The call was sent and may have run, so check its effect before calling again. ` +
       "If the Endpoint can take longer than that, raise timeoutMs."
     );
+  }
+  if (op === DASHBOARD_OPEN_OP) {
+    return `${unanswered} The host may still have opened the dashboard.`;
   }
   return (
     `${unanswered} This is a transport backstop, not a query limit: a query that runs too long comes back as ` +

@@ -44,6 +44,12 @@ export type TDashboardStyle = Record<string, string | number | null | undefined>
  */
 export type TDashboardParams = Readonly<Partial<Record<string, string>>>;
 
+/**
+ * The params `dashboard.open` hands the dashboard it opens, which that dashboard reads as its `TDashboardParams`.
+ * String values only, as the target receives them. A key set to `undefined` is left out.
+ */
+export type TDashboardOpenParams = Readonly<Record<string, string | undefined>>;
+
 /** One entry of the `sql.list` result. `id` is the wire field name, kept verbatim. */
 export type TSqlQuerySummary = { id: string; name: string };
 

@@ -221,6 +221,38 @@
             return;
           }
 
+          if (data.op === "dashboard.open") {
+            var open = data.payload ?? {};
+            var openParams = open.params ?? {};
+            var keys = typeof openParams === "object" && !Array.isArray(openParams) ? Object.keys(openParams) : null;
+            var malformed =
+              !/^[a-z0-9]{24}$/i.test(open.dashboard_id) ||
+              !keys ||
+              keys.some(function (key) {
+                return typeof openParams[key] !== "string";
+              });
+            var reserved = (keys || []).filter(function (key) {
+              return RESERVED_PARAMS.indexOf(key) !== -1;
+            });
+            if (malformed || reserved.length > 0) {
+              reply({
+                type: "dashboard:response",
+                id: data.id,
+                ok: false,
+                error: {
+                  code: "bad_request",
+                  message: malformed ? "Invalid dashboard.open payload" : "Reserved params: " + reserved.join(", "),
+                },
+              });
+              return;
+            }
+            // One shell here, so every dashboard is this one: the params field takes the new params, as the URL would.
+            paramsInput.value = new URLSearchParams(openParams).toString();
+            reply({ type: "dashboard:response", id: data.id, ok: true, result: {} });
+            reply({ type: "dashboard:params", params: readParams() });
+            return;
+          }
+
           reply({
             type: "dashboard:response",
             id: data.id,

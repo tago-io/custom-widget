@@ -23,4 +23,6 @@ Open `dev-host.html` in a browser. It frames your shell, answers `dashboard:read
 
 It also lists one mock Endpoint for `endpoint.list`, `cccccccccccccccccccccccc`, and answers `endpoint.call` the way the recipe's Analysis does: `POST /setpoint` with a setpoint from 5 to 30 gets `200`, any other value gets `422` with the field error, and any other method or path gets `404`. Set `ANALYSIS_ID` in `setpoint-form.html` to that ID to try the form here. Like the real host, it refuses a `.` or `..` path segment and a body sent with `GET` as `bad_request`.
 
+`dashboard.open` has only one shell to open here, so the dev host treats every dashboard as the one it frames: the link params field takes the params you opened with, and the shell receives them as the real host would hand them to the target. Like the real host, it refuses a malformed ID, a non-string value, and a reserved key such as `edit` as `bad_request`.
+
 Opened directly, with no host at all, the SDK reports `isEmbedded === false` and fails every call immediately with `no_host` rather than leaving you watching a spinner.
